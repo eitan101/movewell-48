@@ -765,11 +765,14 @@
       `${item.phaseLabel} · Move ${player.queueIndex + 1} of ${player.queue.length}`;
     document.getElementById('player-title').textContent = item.name;
 
-    // Update live SVG animation stage only when exercise changes
+    // Update live male trainer animation stage when exercise changes
     const animBox = document.getElementById('player-anim-box');
     if (animBox.dataset.renderedId !== item.id) {
       animBox.innerHTML = MEDIA.getExerciseAnimationSvg(item.id, item.name);
       animBox.dataset.renderedId = item.id;
+      if (MEDIA.hydrateAnimations) {
+        requestAnimationFrame(() => MEDIA.hydrateAnimations(animBox));
+      }
     }
 
     const pill = document.getElementById('player-side-pill');
@@ -1059,6 +1062,10 @@
         if (ex) openQuickLogModal(ex);
       });
     });
+
+    if (MEDIA.hydrateAnimations) {
+      requestAnimationFrame(() => MEDIA.hydrateAnimations(grid));
+    }
   }
 
   // -------------------- Quick Log Modal --------------------

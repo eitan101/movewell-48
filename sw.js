@@ -1,4 +1,4 @@
-const CACHE_NAME = 'movewell-48-v2.0.1';
+const CACHE_NAME = 'movewell-48-v2.1.1';
 const APP_SHELL = [
   './',
   './index.html',

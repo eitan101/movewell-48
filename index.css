@@ -1799,7 +1799,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    ========================================================================== */
 .ex-anim-stage {
   width: 100%;
-  height: 118px;
+  height: 176px;
   border-radius: var(--radius-md);
   background: var(--bg-canvas);
   border: 1px solid var(--border-hairline);
@@ -1807,25 +1807,33 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 12px;
+  padding: 0;
   margin-bottom: 10px;
   position: relative;
   overflow: hidden;
 }
 
+.male-trainer-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
 [data-theme="dark"] .ex-anim-stage,
 [data-theme="dark"] .player-anim-stage {
+  background: hsl(160, 16%, 18%);
   color: var(--ink-primary);
 }
 
 .ex-audio-chip {
   position: absolute;
-  top: 8px;
+  bottom: 8px;
   right: 8px;
   height: 30px;
   padding: 0 10px;
   border-radius: var(--radius-pill);
-  background: var(--bg-surface);
+  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+  backdrop-filter: blur(6px);
   border: 1px solid var(--border-strong);
   font-size: 0.72rem;
   font-weight: 700;
@@ -1850,28 +1858,23 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   margin-bottom: 12px;
 }
 
-@media (min-width: 460px) {
-  .player-visual-row {
-    grid-template-columns: 1.05fr 0.95fr;
-  }
-}
-
 .player-anim-stage {
   width: 100%;
-  height: 152px;
+  height: 196px;
   border-radius: var(--radius-md);
   background: var(--bg-canvas);
   border: 1px solid var(--border-strong);
   color: var(--brand-primary);
-  padding: 8px;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
 }
 
 .player-mini-ring {
-  width: 156px;
-  height: 156px;
+  width: 136px;
+  height: 136px;
   margin: 0 auto;
 }
 
