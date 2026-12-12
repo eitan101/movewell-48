@@ -1,0 +1,56 @@
+{
+  "id": "./",
+  "name": "MoveWell 48+ Mobility & Joint Longevity",
+  "short_name": "MoveWell 48+",
+  "description": "Evidence-based joint mobility exercises categorized by body part, guided timers, rep tracking, and clinical mobility level self-tests for adults 48+.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F6F2EA",
+  "theme_color": "#1F4D3D",
+  "categories": ["health", "fitness", "lifestyle"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Body Part Exercises",
+      "short_name": "Exercises",
+      "description": "Browse 48+ mobility drills by joint and body region",
+      "url": "./index.html#exercises",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Test Mobility Level",
+      "short_name": "Test Level",
+      "description": "Run 48+ range-of-motion and balance self-tests",
+      "url": "./index.html#assess",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Progress & Logs",
+      "short_name": "Progress",
+      "description": "View your mobility score trends, reps, and active time",
+      "url": "./index.html#progress",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
