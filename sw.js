@@ -1,9 +1,10 @@
-const CACHE_NAME = 'movewell-48-v1.0.1';
+const CACHE_NAME = 'movewell-48-v2.0.1';
 const APP_SHELL = [
   './',
   './index.html',
   './index.css',
   './data.js',
+  './media.js',
   './app.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
@@ -33,23 +34,21 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+// Network-first with offline cache fallback so updates load immediately when online
+// while still launching 100% offline on Android.
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
 
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const networkFetch = fetch(request)
-        .then((response) => {
-          if (response && response.status === 200 && (response.type === 'basic' || response.type === 'cors')) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-          }
-          return response;
-        })
-        .catch(() => cached);
-
-      return cached || networkFetch;
-    })
+    fetch(request)
+      .then((response) => {
+        if (response && response.status === 200 && (response.type === 'basic' || response.type === 'cors')) {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request))
   );
 });

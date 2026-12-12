@@ -487,162 +487,436 @@ window.MOVEWELL_DATA = {
     }
   ],
 
+  warmups: [
+    {
+      id: 'wu-neck-scapula',
+      name: 'Gentle Neck Glides & Shoulder Blade Circles',
+      phase: 'warmup',
+      phaseLabel: 'Warm-Up',
+      region: 'shoulders',
+      regionLabel: 'Neck & Shoulders',
+      targets: ['neck', 'shoulders'],
+      sets: 1,
+      reps: 10,
+      holdSeconds: 45,
+      unilateral: false,
+      prescriptionText: '45s gentle continuous flow',
+      why48: 'Raises local tissue temperature and synovial lubrication in cervical facets and shoulder girdles before deeper stretches.',
+      steps: [
+        'Stand or sit tall and take a slow nasal inhale as you roll both shoulders forward and up, then exhale rolling them back and down.',
+        'Alternate 5 slow backward shoulder circles with gentle yes/no head nods in a completely effortless, pain-free zone.',
+        'Keep movements smooth and rhythmic at 30–40% effort to wake up joint receptors.'
+      ],
+      modification: 'Perform seated with hands resting lightly on your thighs.',
+      safetyCue: 'Keep jaw unclenched and breathing relaxed.'
+    },
+    {
+      id: 'wu-thoracic-wave',
+      name: 'Ribcage Breath Expansion & Gentle Torso Sway',
+      phase: 'warmup',
+      phaseLabel: 'Warm-Up',
+      region: 'spine',
+      regionLabel: 'Spine & Ribcage',
+      targets: ['spine', 'shoulders', 'neck'],
+      sets: 1,
+      reps: 10,
+      holdSeconds: 45,
+      unilateral: false,
+      prescriptionText: '45s rhythmic sway & breath',
+      why48: 'Warms thoracic fascia and intercostal rib muscles so spinal rotation drills open further without stiffness.',
+      steps: [
+        'Stand with feet wider than hips, knees soft, and let your arms swing loosely across your torso left and right.',
+        'Allow your back heel to pivot lightly off the floor so hips and mid-back rotate gently together.',
+        'Match movement with slow nasal inhales and long exhales.'
+      ],
+      modification: 'Perform seated with arms crossed lightly, swaying ribcage side to side.',
+      safetyCue: 'Let arms stay heavy like ropes—zero forced twisting.'
+    },
+    {
+      id: 'wu-hip-march',
+      name: 'Dynamic Weight-Shift Rock & Hip March',
+      phase: 'warmup',
+      phaseLabel: 'Warm-Up',
+      region: 'hips',
+      regionLabel: 'Hips & Pelvis',
+      targets: ['hips', 'knees', 'spine'],
+      sets: 1,
+      reps: 16,
+      holdSeconds: 50,
+      unilateral: false,
+      prescriptionText: '50s alternating march',
+      why48: 'Circulates synovial fluid inside the hip socket and wakes up glute stabilizers and hip flexors safely.',
+      steps: [
+        'Stand tall near a wall or chair back and shift weight smoothly from foot to foot.',
+        'Begin marching one knee at a time toward hip height at a comfortable, controlled tempo.',
+        'Swing opposite arm lightly to coordinate cross-body core and pelvis warmth.'
+      ],
+      modification: 'Keep fingertips resting lightly on a counter or chair back for steady balance.',
+      safetyCue: 'Stay tall through your spine—avoid hunching down toward the lifting knee.'
+    },
+    {
+      id: 'wu-ankle-calf-pump',
+      name: 'Heel-to-Toe Rockers & Calf Circulation Pump',
+      phase: 'warmup',
+      phaseLabel: 'Warm-Up',
+      region: 'ankles',
+      regionLabel: 'Ankles & Knees',
+      targets: ['ankles', 'knees'],
+      sets: 1,
+      reps: 15,
+      holdSeconds: 45,
+      unilateral: false,
+      prescriptionText: '45s smooth heel-toe rocks',
+      why48: 'Warms the Achilles tendon, plantar fascia, and calf venous pump before weight-bearing knee or ankle drills.',
+      steps: [
+        'Stand holding a wall or chair lightly with feet hip-width apart.',
+        'Roll smoothly onto the balls of your feet (gentle heel raise), pause 1 second, then rock back lifting your toes slightly.',
+        'Continue rocking rhythmically to flush warm blood through calves, shins, and ankles.'
+      ],
+      modification: 'Perform seated in a chair alternating brisk heel raises and toe lifts.',
+      safetyCue: 'Control the lowering phase rather than dropping heels abruptly.'
+    }
+  ],
+
+  teardowns: [
+    {
+      id: 'td-neck-shoulder-melt',
+      name: 'Long-Exhale Shoulder Drop & Neck Decompression',
+      phase: 'teardown',
+      phaseLabel: 'Tear-Down',
+      region: 'neck',
+      regionLabel: 'Neck & Shoulders',
+      targets: ['neck', 'shoulders'],
+      sets: 1,
+      reps: 5,
+      holdSeconds: 45,
+      unilateral: false,
+      prescriptionText: '45s slow 4s-in / 6s-out breaths',
+      why48: 'Down-regulates protective upper-trapezius muscle tone so newly gained neck and shoulder range locks in.',
+      steps: [
+        'Sit or stand comfortably with arms resting heavy at your sides or in your lap.',
+        'Inhale quietly through your nose for 4 seconds into your lower ribs.',
+        'Exhale slowly for 6 seconds, letting both collarbones and shoulder blades melt 1 cm lower on every exhale.'
+      ],
+      modification: 'Close your eyes if seated to deepen nervous-system relaxation.',
+      safetyCue: 'Zero muscular effort—pure decompression.'
+    },
+    {
+      id: 'td-counter-decompression',
+      name: 'Supported Countertop Spinal Traction & Lat Release',
+      phase: 'teardown',
+      phaseLabel: 'Tear-Down',
+      region: 'spine',
+      regionLabel: 'Spine & Shoulders',
+      targets: ['spine', 'shoulders', 'hips'],
+      sets: 1,
+      reps: 1,
+      holdSeconds: 45,
+      unilateral: false,
+      prescriptionText: '45s gentle traction breath',
+      why48: 'Unloads spinal discs after active rotation and lengthens the lats from pelvis to shoulder.',
+      steps: [
+        'Rest both hands on a kitchen counter, sturdy desk, or chair backrest and walk your feet back until your torso hinges parallel to the floor.',
+        'Soften your knees generously and let your hips draw gently backward to create long, soothing traction along your spine.',
+        'Take 5 slow breaths into the back of your ribcage, then walk feet forward and stand up slowly.'
+      ],
+      modification: 'On a floor mat, use wide-knee Supported Child’s Pose with a cushion under your chest or knees.',
+      safetyCue: 'Rise slowly at the end so blood pressure adjusts smoothly.'
+    },
+    {
+      id: 'td-supine-knees-breath',
+      name: 'Supine Knee-to-Chest & Lumbar Settle',
+      phase: 'teardown',
+      phaseLabel: 'Tear-Down',
+      region: 'hips',
+      regionLabel: 'Hips & Lower Back',
+      targets: ['hips', 'spine', 'knees'],
+      sets: 1,
+      reps: 6,
+      holdSeconds: 50,
+      unilateral: false,
+      prescriptionText: '50s gentle rock & settle',
+      why48: 'Releases any residual psoas or lumbar tension and leaves the pelvis and lower back calm and balanced.',
+      steps: [
+        'Lie comfortably on your back (or sit leaned back in a supportive chair) and hug one or both knees lightly toward your chest, hands behind thighs.',
+        'Rock gently 3 cm side to side across your sacrum and lower back.',
+        'Breathe slowly into your belly for 50 seconds, letting hips and lower back soften completely.'
+      ],
+      modification: 'Hold behind the thighs rather than over the shins if knees prefer a gentler bend angle.',
+      safetyCue: 'Keep head and shoulders resting heavy on the mat or pillow.'
+    },
+    {
+      id: 'td-ankle-diaphragm-reset',
+      name: 'Lower-Limb Shake-Out & Parasympathetic Breath Reset',
+      phase: 'teardown',
+      phaseLabel: 'Tear-Down',
+      region: 'ankles',
+      regionLabel: 'Legs & Recovery',
+      targets: ['ankles', 'knees', 'hips'],
+      sets: 1,
+      reps: 5,
+      holdSeconds: 45,
+      unilateral: false,
+      prescriptionText: '45s leg flush & calm breath',
+      why48: 'Clears muscle tension from calves, quads, and ankles while transitioning your nervous system into recovery mode.',
+      steps: [
+        'Sit comfortably or lie on your back with legs extended loosely.',
+        'Gently windshield-wiper your feet and thighs left and right for 15 seconds to shake out all residual tension.',
+        'Rest still for 30 seconds taking 4 slow nasal inhales and long, unhurried exhales.'
+      ],
+      modification: 'Rest calves up on a footstool or sofa cushion for enhanced venous recovery.',
+      safetyCue: 'Finish noticing how much lighter and freer your joints feel compared to before.'
+    }
+  ],
+
   tests: [
     {
-      id: 'test-ankle',
-      name: 'Ankle Dorsiflexion (Knee-to-Wall)',
-      region: 'ankles',
-      regionLabel: 'Ankles',
-      inputType: 'number',
-      unit: 'cm',
-      min: 0,
-      max: 22,
-      step: 0.5,
-      defaultVal: 9,
-      shortGoal: '48+ Target: 9–12+ cm toe-to-wall with heel flat',
-      protocol: [
-        'Stand barefoot facing a wall. Place a ruler or tape on the floor (or measure with hand: 1 finger ≈ 1.8 cm, closed fist ≈ 8.5 cm, fist + extended thumb ≈ 11.5 cm).',
-        'Slide your foot back to the farthest distance where your front knee still touches the wall WITHOUT your heel lifting or arch caving in.',
-        'Test both ankles and enter the weaker ankle’s distance in centimeters (keeps left/right symmetry honest).'
+      id: 'test-neck',
+      name: 'Neck Rotation (Car Blind-Spot Check)',
+      region: 'neck',
+      regionLabel: 'Neck',
+      shortPrompt: 'Sit tall with shoulders still. Slowly turn your head left, then right, as if checking a car blind spot.',
+      shortGoal: '48+ Target: Scale 4–5 (chin aligns cleanly over collarbone/shoulder both ways)',
+      scaleOptions: [
+        {
+          scale: 1,
+          label: 'Very Tight',
+          summary: '< 45° · Needs torso twist',
+          looksLike: 'My chin stops halfway to my shoulder, feels immediately tight/pinched, and I have to twist my upper body to look behind me.'
+        },
+        {
+          scale: 2,
+          label: 'Stiff',
+          summary: '~50–60° · Noticeable pull',
+          looksLike: 'My chin turns partway toward my collarbone, but one or both sides feel stiff and my opposite shoulder wants to creep up.'
+        },
+        {
+          scale: 3,
+          label: 'Functional',
+          summary: '~65–70° · Everyday comfort',
+          looksLike: 'My chin reaches over the middle of my collarbone comfortably; slight difference between left and right sides.'
+        },
+        {
+          scale: 4,
+          label: 'Healthy 48+',
+          summary: '~75–80° · Over shoulder',
+          looksLike: 'My chin aligns nearly over my shoulder on both left and right with shoulders relaxed and zero strain.'
+        },
+        {
+          scale: 5,
+          label: 'Supple',
+          summary: '80°+ · Effortless & even',
+          looksLike: 'Full, symmetric, effortless head turn over both shoulders with smooth glide and zero neck tension.'
+        }
       ],
-      benchmarks: [
-        { level: 1, label: 'Restricted', rangeText: '< 5 cm', check: (v) => v < 5 },
-        { level: 2, label: 'Developing', rangeText: '5 – 8.5 cm', check: (v) => v >= 5 && v < 9 },
-        { level: 3, label: 'Healthy 48+', rangeText: '9 – 11.5 cm', check: (v) => v >= 9 && v < 12 },
-        { level: 4, label: 'Optimal', rangeText: '12+ cm', check: (v) => v >= 12 }
-      ],
-      recommendedIds: ['ak-knee-wall', 'ak-circles-toe-yoga', 'kn-supported-squat']
+      recommendedIds: ['nk-chin-tuck', 'nk-diagonal-rotation', 'nk-upper-trap-release']
     },
     {
       id: 'test-shoulder',
-      name: 'Shoulder Overhead & Back Reach',
+      name: 'Shoulder Overhead & Behind-Back Reach',
       region: 'shoulders',
       regionLabel: 'Shoulders',
-      inputType: 'tier',
-      unit: 'tier',
-      defaultVal: 3,
-      shortGoal: '48+ Target: Wrists reach wall overhead & fingers within 5 cm behind back',
-      protocol: [
-        'Check 1 (Wall Angel): Stand with butt, upper back, and head on wall. Raise arms in 90° goalpost without arching your lower back off the wall.',
-        'Check 2 (Apley Scratch): Reach one hand over your shoulder down your spine and the other behind your waist up your spine.',
-        'Select the mobility tier that best matches your weaker side without pain.'
-      ],
-      tierOptions: [
-        { value: 1, title: 'Level 1 — Restricted', desc: 'Elbows/wrists stay >8 cm off wall OR hands >15 cm apart behind back' },
-        { value: 2, title: 'Level 2 — Developing', desc: 'Elbows touch wall (wrists hover) & fingers within 8–15 cm behind back' },
-        { value: 3, title: 'Level 3 — Healthy 48+ Target', desc: 'Elbows & wrists touch wall ribs-down & fingertips within 0–7 cm behind back' },
-        { value: 4, title: 'Level 4 — Optimal Longevity', desc: 'Smooth full overhead wall glide & fingertips overlap on both sides' }
-      ],
-      benchmarks: [
-        { level: 1, label: 'Restricted', rangeText: 'Tier 1', check: (v) => v === 1 },
-        { level: 2, label: 'Developing', rangeText: 'Tier 2', check: (v) => v === 2 },
-        { level: 3, label: 'Healthy 48+', rangeText: 'Tier 3', check: (v) => v === 3 },
-        { level: 4, label: 'Optimal', rangeText: 'Tier 4', check: (v) => v >= 4 }
+      shortPrompt: 'Stand with your back & ribs flat against a wall and raise both arms overhead—then try reaching one hand over your shoulder and the other behind your waist.',
+      shortGoal: '48+ Target: Scale 4–5 (wrists touch wall ribs-down & fingers close behind back)',
+      scaleOptions: [
+        {
+          scale: 1,
+          label: 'Very Tight',
+          summary: 'Stops early / back arches',
+          looksLike: 'Arms stop well in front of the wall (or lower back arches hard), and hands stay more than 20 cm apart behind my back.'
+        },
+        {
+          scale: 2,
+          label: 'Stiff',
+          summary: 'Elbows near wall · wide gap',
+          looksLike: 'Upper arms get close to the wall but wrists stay 8–12 cm off; hands are 12–20 cm apart behind my back.'
+        },
+        {
+          scale: 3,
+          label: 'Functional',
+          summary: 'Elbows touch · 6–11 cm gap',
+          looksLike: 'Elbows touch the wall with ribs mostly down (wrists hover slightly); fingertips come within a palm-width behind my back.'
+        },
+        {
+          scale: 4,
+          label: 'Healthy 48+',
+          summary: 'Wrists touch · fingers close',
+          looksLike: 'Backs of wrists touch the wall overhead without rib flare, and fingertips brush or come within 3–5 cm on both sides.'
+        },
+        {
+          scale: 5,
+          label: 'Supple',
+          summary: 'Full glide & finger overlap',
+          looksLike: 'Arms slide smoothly up and down the wall ribs-flat, and fingers easily touch or overlap behind my back on both sides.'
+        }
       ],
       recommendedIds: ['sh-wall-slides', 'sh-cars', 'sh-sternum-opener', 'sh-posterior-capsule']
     },
     {
       id: 'test-thoracic',
-      name: 'Seated Thoracic Spine Rotation',
+      name: 'Seated Spine & Ribcage Twist',
       region: 'spine',
       regionLabel: 'Spine',
-      inputType: 'slider',
-      unit: '°',
-      min: 15,
-      max: 65,
-      step: 5,
-      defaultVal: 45,
-      shortGoal: '48+ Target: 45°+ torso rotation each way with pelvis locked',
-      protocol: [
-        'Sit tall on a chair facing a corner or straight wall reference. Squeeze a pillow or rolled towel between your knees so your hips cannot shift.',
-        'Cross arms over your chest and rotate your shoulders as far right, then left, as comfortable without leaning sideways.',
-        'Estimate the angle your chest turned from straight ahead (45° = diagonal corner; use the interactive slider below).'
+      shortPrompt: 'Sit tall on a chair, knees pressed together so hips stay locked forward. Cross arms on your chest and turn your torso left, then right.',
+      shortGoal: '48+ Target: Scale 4–5 (chest turns 45°+ toward room corner without hip shift)',
+      scaleOptions: [
+        {
+          scale: 1,
+          label: 'Very Tight',
+          summary: '< 25° · Mid-back locked',
+          looksLike: 'My chest barely turns past straight ahead before my ribs feel locked or my knees try to shift.'
+        },
+        {
+          scale: 2,
+          label: 'Stiff',
+          summary: '~30° · Stops before diagonal',
+          looksLike: 'I can turn slightly, stopping noticeably short of a 45° diagonal angle, or one direction feels much stiffer.'
+        },
+        {
+          scale: 3,
+          label: 'Functional',
+          summary: '~40° · Near diagonal',
+          looksLike: 'My chest turns close to a 45° diagonal with steady breathing, though end-range feels snug.'
+        },
+        {
+          scale: 4,
+          label: 'Healthy 48+',
+          summary: '45°–50° · Clean diagonal',
+          looksLike: 'My shoulders and chest rotate cleanly to 45°+ both ways while sitting tall with hips completely still.'
+        },
+        {
+          scale: 5,
+          label: 'Supple',
+          summary: '55°+ · Fluid upper-back rotation',
+          looksLike: 'Effortless, symmetric 55°+ rotation in both directions with deep, unrestricted ribcage breathing.'
+        }
       ],
-      benchmarks: [
-        { level: 1, label: 'Restricted', rangeText: '< 30°', check: (v) => v < 30 },
-        { level: 2, label: 'Developing', rangeText: '30° – 40°', check: (v) => v >= 30 && v < 45 },
-        { level: 3, label: 'Healthy 48+', rangeText: '45° – 50°', check: (v) => v >= 45 && v < 55 },
-        { level: 4, label: 'Optimal', rangeText: '55°+', check: (v) => v >= 55 }
-      ],
-      recommendedIds: ['sp-open-book', 'sp-seated-rotation', 'sp-cat-cow']
+      recommendedIds: ['sp-open-book', 'sp-seated-rotation', 'sp-cat-cow', 'sp-lateral-arc']
     },
     {
       id: 'test-hip-squat',
-      name: 'Heels-Down Squat & Hip Capsule Screen',
+      name: 'Heels-Down Squat & Figure-4 Hip Openness',
       region: 'hips',
       regionLabel: 'Hips',
-      inputType: 'tier',
-      unit: 'tier',
-      defaultVal: 3,
-      shortGoal: '48+ Target: Parallel or deeper squat with heels flat & tall chest',
-      protocol: [
-        'Stand barefoot with feet shoulder-width apart and toes turned out 10°–20°.',
-        'Squat down slowly as low as comfortable while keeping both heels completely flat on the floor, holding the bottom for 3 seconds.',
-        'Choose the tier matching your natural depth and comfort.'
+      shortPrompt: 'Squat down barefoot as far as your heels stay glued flat—and while seated in a chair, cross one ankle over your opposite knee (Figure-4).',
+      shortGoal: '48+ Target: Scale 4–5 (parallel squat heels-down & relaxed level Figure-4 knee)',
+      scaleOptions: [
+        {
+          scale: 1,
+          label: 'Very Tight',
+          summary: 'Quarter squat · difficult cross',
+          looksLike: 'Heels lift or hips pinch above half-squat, and crossing my ankle onto my opposite knee in a chair is very difficult.'
+        },
+        {
+          scale: 2,
+          label: 'Stiff',
+          summary: 'Half squat · high crossed knee',
+          looksLike: 'I stop noticeably above chair-seat parallel (~60°), and in seated Figure-4 my crossed knee points steeply upward.'
+        },
+        {
+          scale: 3,
+          label: 'Functional',
+          summary: 'Near parallel · moderate hip',
+          looksLike: 'I reach near chair height with arms stretched forward for balance, and seated Figure-4 feels moderately tight.'
+        },
+        {
+          scale: 4,
+          label: 'Healthy 48+',
+          summary: 'Parallel 90° · relaxed Figure-4',
+          looksLike: 'Thighs reach parallel (90°) with heels flat and chest upright, and my Figure-4 shin rests comfortably near horizontal.'
+        },
+        {
+          scale: 5,
+          label: 'Supple',
+          summary: 'Deep rest squat & easy 90/90',
+          looksLike: 'I can rest comfortably below parallel with heels flat and sit upright on the floor in a 90/90 hip position.'
+        }
       ],
-      tierOptions: [
-        { value: 1, title: 'Level 1 — Restricted', desc: 'Quarter squat only before heels lift, torso folds forward, or hips pinch' },
-        { value: 2, title: 'Level 2 — Developing', desc: 'Above parallel (~60–75° knee bend) with heels flat, needs light hand counterbalance' },
-        { value: 3, title: 'Level 3 — Healthy 48+ Target', desc: 'Thighs parallel to floor (90°), heels flat, chest upright for 5+ seconds' },
-        { value: 4, title: 'Level 4 — Optimal Longevity', desc: 'Comfortable deep resting squat below parallel + easy upright 90/90 floor sit' }
-      ],
-      benchmarks: [
-        { level: 1, label: 'Restricted', rangeText: 'Quarter', check: (v) => v === 1 },
-        { level: 2, label: 'Developing', rangeText: 'Above 90°', check: (v) => v === 2 },
-        { level: 3, label: 'Healthy 48+', rangeText: 'Parallel', check: (v) => v === 3 },
-        { level: 4, label: 'Optimal', rangeText: 'Deep Rest', check: (v) => v >= 4 }
-      ],
-      recommendedIds: ['hp-90-90', 'hp-flexor-tilt', 'kn-supported-squat', 'hp-figure-four']
+      recommendedIds: ['hp-90-90', 'hp-flexor-tilt', 'hp-figure-four', 'hp-standing-cars']
     },
     {
-      id: 'test-chair-stand',
-      name: '30-Sec Chair Sit-to-Stand (CDC Test)',
+      id: 'test-knees-hinge',
+      name: 'Knees, Hamstrings & No-Hands Chair Rise',
       region: 'knees',
-      regionLabel: 'Knees & Lower Power',
-      inputType: 'rep_timer',
-      unit: 'reps',
-      min: 1,
-      max: 40,
-      step: 1,
-      defaultVal: 16,
-      shortGoal: '48+ Target: 15–19+ full stands in 30 seconds (arms crossed)',
-      protocol: [
-        'Place a standard sturdy chair (~43 cm seat height) against a wall so it cannot slide.',
-        'Sit in the middle of the seat, feet flat, arms crossed over your chest (or phone in one hand tapping the counter button below).',
-        'Start the built-in 30-second timer and count how many full stands you complete with control.'
+      regionLabel: 'Knees & Thighs',
+      shortPrompt: 'Stand with legs straight (not locked) and hinge forward toward your toes—then sit on a chair and stand up smoothly 5 times with arms crossed.',
+      shortGoal: '48+ Target: Scale 4–5 (fingers reach ankles/toes & crisp no-hands chair stands)',
+      scaleOptions: [
+        {
+          scale: 1,
+          label: 'Very Tight',
+          summary: 'Knees/upper shins · needs hands',
+          looksLike: 'Fingertips stop around my knees/upper shins on a straight-leg hinge, or I need my hands on thighs/armrests to push up from a chair.'
+        },
+        {
+          scale: 2,
+          label: 'Stiff',
+          summary: 'Mid-shins · slow/stiff knee rise',
+          looksLike: 'Fingertips reach mid-shins with tight hamstrings, and rising from a chair without hands feels stiff around the knees.'
+        },
+        {
+          scale: 3,
+          label: 'Functional',
+          summary: 'Lower shins · steady chair rise',
+          looksLike: 'Fingertips reach lower shins/ankles, and I can stand up from a chair arms-crossed at a steady everyday pace.'
+        },
+        {
+          scale: 4,
+          label: 'Healthy 48+',
+          summary: 'Touches toes · 15+ stands/30s',
+          looksLike: 'Fingertips touch toes (or shoe tops) without back strain, and no-hands chair stands feel brisk, quiet, and strong.'
+        },
+        {
+          scale: 5,
+          label: 'Supple',
+          summary: 'Knuckles/palms to floor & springy',
+          looksLike: 'Knuckles or palms touch the floor easily on a forward fold, and single/double-leg knee control feels effortless.'
+        }
       ],
-      benchmarks: [
-        { level: 1, label: 'Restricted', rangeText: '< 12 reps', check: (v) => v < 12 },
-        { level: 2, label: 'Developing', rangeText: '12 – 14 reps', check: (v) => v >= 12 && v < 15 },
-        { level: 3, label: 'Healthy 48+', rangeText: '15 – 18 reps', check: (v) => v >= 15 && v < 19 },
-        { level: 4, label: 'Optimal', rangeText: '19+ reps', check: (v) => v >= 19 }
-      ],
-      recommendedIds: ['kn-terminal-ext', 'kn-supported-squat', 'hp-standing-cars']
+      recommendedIds: ['kn-terminal-ext', 'kn-hamstring-glide', 'kn-supported-squat']
     },
     {
-      id: 'test-balance',
-      name: 'Single-Leg Balance Stance (Eyes Open)',
+      id: 'test-ankle-balance',
+      name: 'Ankle Wall Bend & Single-Leg Balance',
       region: 'ankles',
-      regionLabel: 'Balance & Stability',
-      inputType: 'stopwatch',
-      unit: 'sec',
-      min: 1,
-      max: 90,
-      step: 1,
-      defaultVal: 30,
-      shortGoal: '48+ Target: 30+ seconds steady per leg (eyes open, barefoot)',
-      protocol: [
-        'Stand barefoot next to a counter or wall (within reach for safety, not touching).',
-        'Tap Start on the built-in stopwatch as you lift one foot 10 cm off the floor (don’t hook it behind your standing calf).',
-        'Tap Stop if your lifted foot touches down or your hand grabs support. Test both legs and log your shorter side (max 60s needed).'
+      regionLabel: 'Ankles & Balance',
+      helperTimerSec: 30,
+      shortPrompt: 'Place your toes ~1 fist-width (9 cm) from a wall and bend your knee to touch the wall with heel flat—then stand barefoot on one leg.',
+      shortGoal: '48+ Target: Scale 4–5 (knee touches wall at fist distance & 30s+ steady balance)',
+      scaleOptions: [
+        {
+          scale: 1,
+          label: 'Very Tight',
+          summary: 'Toes at wall · < 8s balance',
+          looksLike: 'My heel lifts unless toes are almost touching the wall (< 4 cm), or I wobble and touch down within a few seconds on one foot.'
+        },
+        {
+          scale: 2,
+          label: 'Stiff',
+          summary: '2–3 fingers gap · 10–15s balance',
+          looksLike: 'Knee touches wall only at 2–3 finger-widths (~5 cm), and single-leg balance requires noticeable arm waving after 10–15s.'
+        },
+        {
+          scale: 3,
+          label: 'Functional',
+          summary: '4 fingers gap · ~20s balance',
+          looksLike: 'Knee touches wall at 4 fingers (~7–8 cm) heel-flat, and I hold single-leg balance around 20 seconds per side.'
+        },
+        {
+          scale: 4,
+          label: 'Healthy 48+',
+          summary: 'Full fist (9–11 cm) · 30s+ steady',
+          looksLike: 'Knee touches wall cleanly from a closed-fist distance (9–11 cm) on both ankles, and I stand calm on one foot for 30+ seconds.'
+        },
+        {
+          scale: 5,
+          label: 'Supple',
+          summary: 'Fist + thumb (12+ cm) · 45s+ rock-solid',
+          looksLike: 'Knee glides easily to the wall from fist-plus-thumb distance (12+ cm) and 45s+ single-leg balance feels effortless.'
+        }
       ],
-      benchmarks: [
-        { level: 1, label: 'Restricted', rangeText: '< 12 sec', check: (v) => v < 12 },
-        { level: 2, label: 'Developing', rangeText: '12 – 24 sec', check: (v) => v >= 12 && v < 25 },
-        { level: 3, label: 'Healthy 48+', rangeText: '25 – 39 sec', check: (v) => v >= 25 && v < 40 },
-        { level: 4, label: 'Optimal', rangeText: '40+ sec', check: (v) => v >= 40 }
-      ],
-      recommendedIds: ['ak-clock-reach', 'ak-circles-toe-yoga', 'hp-standing-cars']
+      recommendedIds: ['ak-knee-wall', 'ak-circles-toe-yoga', 'ak-clock-reach']
     }
   ]
 };
+

@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "MoveWell 48+ Mobility & Joint Longevity",
+  "name": "MoveWell 48+ Hands-Free Mobility Trainer",
   "short_name": "MoveWell 48+",
-  "description": "Evidence-based joint mobility exercises categorized by body part, guided timers, rep tracking, and clinical mobility level self-tests for adults 48+.",
+  "description": "Hands-free joint mobility trainer for adults 48+ with custom session builder (warm-up, main, tear-down), animated SVG guides, voice coach, motivating music, and 5-point visual scale checkup.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -32,16 +32,16 @@
   ],
   "shortcuts": [
     {
-      "name": "Body Part Exercises",
-      "short_name": "Exercises",
-      "description": "Browse 48+ mobility drills by joint and body region",
-      "url": "./index.html#exercises",
+      "name": "Prepare Hands-Free Session",
+      "short_name": "Session",
+      "description": "Build a custom timed session with warm-up, body parts, and tear-down",
+      "url": "./index.html#session",
       "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "Test Mobility Level",
-      "short_name": "Test Level",
-      "description": "Run 48+ range-of-motion and balance self-tests",
+      "name": "Visual Scale Mobility Test",
+      "short_name": "Test Scale",
+      "description": "Pick what your range looks like on a 1-5 visual scale",
       "url": "./index.html#assess",
       "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
     },
