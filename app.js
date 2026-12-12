@@ -762,13 +762,12 @@
     if (!item) return;
 
     document.getElementById('player-step-badge').textContent =
-      `${item.phaseLabel} · Move ${player.queueIndex + 1} of ${player.queue.length}`;
-    document.getElementById('player-title').textContent = item.name;
+      `${item.phaseLabel} · ${player.queueIndex + 1}/${player.queue.length}`;
 
-    // Update live male trainer animation stage when exercise changes
+    // Mount live 3D WebGL male trainer stage (isPlayer = true)
     const animBox = document.getElementById('player-anim-box');
     if (animBox.dataset.renderedId !== item.id) {
-      animBox.innerHTML = MEDIA.getExerciseAnimationSvg(item.id, item.name);
+      animBox.innerHTML = MEDIA.getExerciseAnimationSvg(item.id, item.name, true);
       animBox.dataset.renderedId = item.id;
       if (MEDIA.hydrateAnimations) {
         requestAnimationFrame(() => MEDIA.hydrateAnimations(animBox));
@@ -776,53 +775,107 @@
     }
 
     const pill = document.getElementById('player-side-pill');
+    const titleEl = document.getElementById('player-title');
     const cueEl = document.getElementById('player-cue-text');
-    const ring = document.getElementById('player-ring-circle');
+    const shortCueEl = document.getElementById('player-live-short-cue');
 
     if (player.stage === 'prep') {
-      pill.textContent =
-        player.queueIndex === 0 ? 'GET IN POSITION · VOICE GUIDE' : 'REST & NEXT UP PREVIEW';
-      ring.style.stroke = 'var(--accent-gold)';
-      cueEl.innerHTML = `<strong>Setup:</strong> ${escapeHtml(item.steps[0] || '')}<br/><span style="font-size:0.8rem; color:var(--ink-muted);">Tip: ${escapeHtml(item.modification)}</span>`;
+      pill.textContent = `NEXT: ${item.name}`;
+      titleEl.textContent = 'GET READY!';
+      shortCueEl.textContent = item.steps[0] ? item.steps[0].slice(0, 48) + '…' : 'Get in position';
+      cueEl.innerHTML = `<strong>${escapeHtml(item.name)}:</strong> ${escapeHtml(item.steps[0] || '')}<br/><span style="font-size:0.78rem; color:#5A626A;">Tip: ${escapeHtml(item.modification)}</span>`;
     } else if (player.stage === 'work_left') {
       pill.textContent = 'ACTIVE · LEFT SIDE';
-      ring.style.stroke = 'var(--accent-warm)';
-      cueEl.innerHTML = `<strong>Perform (Left):</strong> ${escapeHtml(item.steps[1] || item.steps[0])}`;
+      titleEl.textContent = item.name;
+      shortCueEl.textContent = 'Left side · breathe steady';
+      cueEl.innerHTML = `<strong>Left Side:</strong> ${escapeHtml(item.steps[1] || item.steps[0])}`;
     } else if (player.stage === 'switch_side') {
-      pill.textContent = 'SWITCH TO RIGHT SIDE';
-      ring.style.stroke = 'var(--accent-gold)';
+      pill.textContent = 'TRANSITION';
+      titleEl.textContent = 'SWITCH SIDES!';
+      shortCueEl.textContent = 'Prepare for your right side';
       cueEl.innerHTML = `<strong>Transition:</strong> Smoothly switch position to your right side.`;
     } else if (player.stage === 'work_right') {
       pill.textContent = 'ACTIVE · RIGHT SIDE';
-      ring.style.stroke = 'var(--accent-warm)';
-      cueEl.innerHTML = `<strong>Perform (Right):</strong> ${escapeHtml(item.safetyCue)}`;
+      titleEl.textContent = item.name;
+      shortCueEl.textContent = 'Right side · pain-free range';
+      cueEl.innerHTML = `<strong>Right Side:</strong> ${escapeHtml(item.safetyCue)}`;
     } else {
       pill.textContent = `ACTIVE · ${item.phaseLabel.toUpperCase()}`;
-      ring.style.stroke = 'var(--brand-primary)';
-      cueEl.innerHTML = `<strong>Form Cue:</strong> ${escapeHtml(item.steps[1] || item.steps[0])}<br/><span style="font-size:0.8rem; color:var(--ink-muted);">Safety: ${escapeHtml(item.safetyCue)}</span>`;
+      titleEl.textContent = item.name;
+      shortCueEl.textContent = item.prescriptionText || 'Smooth controlled motion';
+      cueEl.innerHTML = `<strong>Form Cue:</strong> ${escapeHtml(item.steps[1] || item.steps[0])}<br/><span style="font-size:0.78rem; color:#5A626A;">Safety: ${escapeHtml(item.safetyCue)}</span>`;
     }
 
+    // Segmented horizontal dashes (matching reference aesthetic)
+    const dashBar = document.getElementById('player-dash-bar');
+    if (dashBar) {
+      if (player.queue.length === 1) {
+        const stages = item.unilateral
+          ? ['prep', 'work_left', 'switch_side', 'work_right']
+          : ['prep', 'work_both'];
+        const curIdx = Math.max(0, stages.indexOf(player.stage));
+        dashBar.innerHTML = stages
+          .map((_, idx) => {
+            const cls = idx < curIdx ? 'is-done' : idx === curIdx ? 'is-current' : '';
+            return `<span class="studio-dash-seg ${cls}"></span>`;
+          })
+          .join('');
+      } else {
+        dashBar.innerHTML = player.queue
+          .map((_, idx) => {
+            const cls =
+              idx < player.queueIndex
+                ? 'is-done'
+                : idx === player.queueIndex
+                ? 'is-current'
+                : '';
+            return `<span class="studio-dash-seg ${cls}"></span>`;
+          })
+          .join('');
+      }
+    }
+
+    // Highlight active anatomical body-system circle
+    const reg = item.region;
+    const lowerEl = document.getElementById('anat-badge-lower');
+    const coreEl = document.getElementById('anat-badge-core');
+    const upperEl = document.getElementById('anat-badge-upper');
+    if (lowerEl) lowerEl.classList.toggle('is-highlighted', ['hips', 'knees', 'ankles'].includes(reg));
+    if (coreEl) coreEl.classList.toggle('is-highlighted', ['spine', 'hips'].includes(reg));
+    if (upperEl) upperEl.classList.toggle('is-highlighted', ['neck', 'shoulders'].includes(reg));
+
+    // Big Countdown Clock & Total Elapsed Time
     const mins = Math.floor(player.remainingSec / 60);
     const secs = player.remainingSec % 60;
     document.getElementById('player-timer-digits').textContent =
       `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 
-    const circumference = 578;
+    const elapsedCurrent = Math.max(0, player.stageTotalSec - player.remainingSec);
+    const totElapsed = player.totalActiveSecLogged + (player.stage.startsWith('work') ? elapsedCurrent : 0);
+    const elMins = Math.floor(totElapsed / 60);
+    const elSecs = totElapsed % 60;
+    const elSpan = document.getElementById('player-elapsed-total');
+    if (elSpan) {
+      elSpan.textContent = `${String(elMins).padStart(2, '0')}:${String(elSecs).padStart(2, '0')}`;
+    }
+
+    // Golden Transport Pill Fill Width
     const ratio =
       player.stageTotalSec > 0
         ? Math.max(0, Math.min(1, 1 - player.remainingSec / player.stageTotalSec))
         : 0;
-    ring.style.strokeDashoffset = String(circumference * (1 - ratio));
+    const fillEl = document.getElementById('player-pill-fill');
+    if (fillEl) {
+      fillEl.style.width = `${Math.max(12, Math.round(ratio * 100))}%`;
+    }
 
-    document.getElementById('player-timer-status').textContent = player.isRunning
-      ? player.stage === 'prep'
-        ? 'Auto-starting...'
-        : 'Hands-free active'
-      : 'Paused';
-
-    document.getElementById('btn-player-toggle').textContent = player.isRunning
-      ? 'Pause Hands-Free'
-      : 'Resume Hands-Free';
+    // Pause / Play SVG icon
+    const iconSvg = document.getElementById('player-toggle-icon');
+    if (iconSvg) {
+      iconSvg.innerHTML = player.isRunning
+        ? '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>'
+        : '<polygon points="6 4 20 12 6 20 6 4"/>';
+    }
   }
 
   function stopHandsFreeLoop() {
@@ -1943,8 +1996,28 @@
       openHandsFreeSession(currentGeneratedPlan, title);
     });
 
-    // Hands-Free Player Controls
+    // Hands-Free Studio Player Controls
     document.getElementById('btn-close-player').addEventListener('click', closeHandsFreePlayer);
+
+    document.getElementById('btn-toggle-cue-drawer').addEventListener('click', (e) => {
+      const drawer = document.getElementById('player-cue-drawer');
+      const other = document.getElementById('player-audio-drawer');
+      const open = drawer.style.display === 'none';
+      other.style.display = 'none';
+      document.getElementById('btn-toggle-audio-drawer').classList.remove('is-active');
+      drawer.style.display = open ? 'block' : 'none';
+      e.currentTarget.classList.toggle('is-active', open);
+    });
+
+    document.getElementById('btn-toggle-audio-drawer').addEventListener('click', (e) => {
+      const drawer = document.getElementById('player-audio-drawer');
+      const other = document.getElementById('player-cue-drawer');
+      const open = drawer.style.display === 'none';
+      other.style.display = 'none';
+      document.getElementById('btn-toggle-cue-drawer').classList.remove('is-active');
+      drawer.style.display = open ? 'block' : 'none';
+      e.currentTarget.classList.toggle('is-active', open);
+    });
 
     document.getElementById('btn-player-toggle').addEventListener('click', () => {
       player.isRunning = !player.isRunning;

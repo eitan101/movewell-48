@@ -1,1481 +1,1491 @@
 /* ==========================================================================
-   MoveWell 48+ — Realistic Male Anatomical Trainer Animator + Audio Studio
-   HiDPI Canvas2D Articulated Male Figure (29 Biomechanical Drills)
-   + Web Speech Guide Voice + Procedural Motivating Background Music
+   MoveWell 48+ — 3D Studio WebGL Male Trainer (Three.js) + Voice & Music
+   Photorealistic-textured 3D athletic male trainer in black T-shirt, shorts,
+   and sneakers on a 3/4-perspective sky-blue yoga mat over pure white studio
    ========================================================================== */
 
 (function () {
   'use strict';
 
-  /* ------------------------------------------------------------------------
-     1. REALISTIC ARTICULATED MALE ANATOMICAL RENDERER (HiDPI Canvas 2D)
-     ------------------------------------------------------------------------ */
-  const PALETTE = {
-    skinNear: '#DFA585',
-    skinFar: '#C08668',
-    skinStroke: '#8E5A3E',
-    hair: '#37403D',
-    hairSilver: '#7F8B87',
-    beardShadow: 'rgba(52, 62, 58, 0.20)',
-    shirtNear: '#235745',
-    shirtBody: '#1D4A3A',
-    shirtFar: '#15362A',
-    shirtCollar: '#112B21',
-    shortsNear: '#323E3B',
-    shortsFar: '#232C2A',
-    shoeNear: '#EAE5DC',
-    shoeSole: '#4A5450',
-    matFill: '#D8CFC0',
-    matStroke: '#B8AD9B',
-    propWood: '#9C8265',
-    propStroke: '#6E5A44',
-    accent: '#C85A32',
-    accentGlow: 'rgba(200, 90, 50, 0.22)'
-  };
+  const deg = (d) => (d * Math.PI) / 180;
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeInOut = (t) => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, t)));
 
-  function lerp(a, b, t) {
-    return a + (b - a) * t;
-  }
-
-  function easeInOut(t) {
-    return 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, t)));
-  }
-
-  // Timeline helper: takes cycleSec & array of { at: 0..1, pose: {...}, cue: '...' }
-  function sampleTimeline(nowSec, cycleSec, keyframes) {
+  function sampleKeyframes(nowSec, cycleSec, frames) {
     const u = ((nowSec % cycleSec) / cycleSec + 1) % 1;
     let i = 0;
-    while (i < keyframes.length - 2 && u >= keyframes[i + 1].at) {
-      i += 1;
+    while (i < frames.length - 2 && u >= frames[i + 1].at) i += 1;
+    const f0 = frames[i];
+    const f1 = frames[i + 1];
+    const localT = easeInOut((u - f0.at) / Math.max(0.0001, f1.at - f0.at));
+
+    const keys = new Set([...Object.keys(f0.p), ...Object.keys(f1.p)]);
+    const p = {};
+    keys.forEach((k) => {
+      const v0 = f0.p[k] ?? 0;
+      const v1 = f1.p[k] ?? 0;
+      p[k] = lerp(v0, v1, localT);
+    });
+    return { p, cue: localT < 0.55 ? f0.cue : f1.cue };
+  }
+
+  /* ------------------------------------------------------------------------
+     1. 3D WEBGL STUDIO SCENE & ARTICULATED MALE ATHLETE BUILDER
+     ------------------------------------------------------------------------ */
+  let studio3D = null;
+
+  function createTaperedLimbMesh(len, profilePts, material, scaleX = 1, scaleZ = 1) {
+    // profilePts: array of [t (0..1 from top pivot to bottom end), radius]
+    // Build from bottom (-len) UP to top (0) so Three.js LatheGeometry normals face OUTWARD!
+    const lathePts = [];
+    const steps = 18;
+    for (let i = steps; i >= 0; i--) {
+      const s = i / steps;
+      let idx = 0;
+      while (idx < profilePts.length - 2 && s > profilePts[idx + 1][0]) idx++;
+      const [t0, r0] = profilePts[idx];
+      const [t1, r1] = profilePts[idx + 1];
+      const lt = easeInOut((s - t0) / Math.max(0.0001, t1 - t0));
+      const rad = lerp(r0, r1, lt);
+      lathePts.push(new THREE.Vector2(Math.max(0.001, rad), -s * len));
     }
-    const k0 = keyframes[i];
-    const k1 = keyframes[i + 1];
-    const span = Math.max(0.0001, k1.at - k0.at);
-    const localT = easeInOut((u - k0.at) / span);
+    const geom = new THREE.LatheGeometry(lathePts, 26);
+    geom.scale(scaleX, 1, scaleZ);
+    geom.computeVertexNormals();
+    const mesh = new THREE.Mesh(geom, material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
 
-    const out = {};
-    const keys = Object.keys(k0.pose);
-    for (let idx = 0; idx < keys.length; idx++) {
-      const key = keys[idx];
-      out[key] = lerp(k0.pose[key], k1.pose[key], localT);
+  function createUpwardTorsoMesh(len, profilePts, material, scaleX = 1.25, scaleZ = 0.84) {
+    const lathePts = [];
+    const steps = 18;
+    for (let i = 0; i <= steps; i++) {
+      const s = i / steps;
+      let idx = 0;
+      while (idx < profilePts.length - 2 && s > profilePts[idx + 1][0]) idx++;
+      const [t0, r0] = profilePts[idx];
+      const [t1, r1] = profilePts[idx + 1];
+      const lt = easeInOut((s - t0) / Math.max(0.0001, t1 - t0));
+      const rad = lerp(r0, r1, lt);
+      lathePts.push(new THREE.Vector2(Math.max(0.001, rad), s * len));
     }
-    return { pose: out, cue: localT < 0.55 ? k0.cue : k1.cue };
+    const geom = new THREE.LatheGeometry(lathePts, 28);
+    geom.scale(scaleX, 1, scaleZ);
+    geom.computeVertexNormals();
+    const mesh = new THREE.Mesh(geom, material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
   }
 
-  // Forward kinematics helper: returns [x, y] from origin + angleDeg (0 = down, +90 = right, -90 = left)
-  function limbEnd(x, y, len, degDown) {
-    const r = (degDown * Math.PI) / 180;
-    return [x + Math.sin(r) * len, y + Math.cos(r) * len];
+  function createRoundedMatGeometry(width, length, thickness, cornerRadius) {
+    const shape = new THREE.Shape();
+    const hw = width / 2;
+    const hl = length / 2;
+    const r = cornerRadius;
+
+    shape.moveTo(-hw + r, -hl);
+    shape.lineTo(hw - r, -hl);
+    shape.quadraticCurveTo(hw, -hl, hw, -hl + r);
+    shape.lineTo(hw, hl - r);
+    shape.quadraticCurveTo(hw, hl, hw - r, hl);
+    shape.lineTo(-hw + r, hl);
+    shape.quadraticCurveTo(-hw, hl, -hw, hl - r);
+    shape.lineTo(-hw, -hl + r);
+    shape.quadraticCurveTo(-hw, -hl, -hw + r, -hl);
+
+    const geom = new THREE.ExtrudeGeometry(shape, {
+      depth: thickness,
+      bevelEnabled: true,
+      bevelSegments: 3,
+      steps: 1,
+      bevelSize: 0.006,
+      bevelThickness: 0.005
+    });
+    geom.rotateX(Math.PI / 2);
+    geom.translate(0, thickness + 0.004, 0);
+    geom.computeVertexNormals();
+    return geom;
   }
 
-  // Draws a contoured anatomical human segment (bicep, forearm, thigh, calf) with muscle belly curve
-  function drawContouredLimb(ctx, x1, y1, x2, y2, r1, r2, bulgeLeft, bulgeRight, fill, stroke) {
-    const dx = x2 - x1;
-    const dy = y2 - y1;
-    const len = Math.hypot(dx, dy) || 1;
-    const ux = dx / len;
-    const uy = dy / len;
-    const nx = -uy;
-    const ny = ux;
-    const ang = Math.atan2(dy, dx);
+  function initStudio3D() {
+    if (studio3D || typeof THREE === 'undefined') return studio3D;
 
-    const p1L = [x1 + nx * r1, y1 + ny * r1];
-    const p2L = [x2 + nx * r2, y2 + ny * r2];
-    const p2R = [x2 - nx * r2, y2 - ny * r2];
-    const p1R = [x1 - nx * r1, y1 - ny * r1];
-
-    const midX = (x1 + x2) * 0.5;
-    const midY = (y1 + y2) * 0.5;
-    const cL = [midX + nx * ((r1 + r2) * 0.5 + bulgeLeft), midY + ny * ((r1 + r2) * 0.5 + bulgeLeft)];
-    const cR = [midX - nx * ((r1 + r2) * 0.5 + bulgeRight), midY - ny * ((r1 + r2) * 0.5 + bulgeRight)];
-
-    ctx.beginPath();
-    ctx.arc(x1, y1, r1, ang + Math.PI * 0.5, ang + Math.PI * 1.5, false);
-    ctx.quadraticCurveTo(cR[0], cR[1], p2R[0], p2R[1]);
-    ctx.arc(x2, y2, r2, ang - Math.PI * 0.5, ang + Math.PI * 0.5, false);
-    ctx.quadraticCurveTo(cL[0], cL[1], p1L[0], p1L[1]);
-    ctx.closePath();
-
-    ctx.fillStyle = fill;
-    ctx.fill();
-    if (stroke) {
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 1.15;
-      ctx.stroke();
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: true
+    });
+    renderer.setClearColor(0xffffff, 1);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    if ('SRGBColorSpace' in THREE) {
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
     }
-  }
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
 
-  function drawHandSide(ctx, wx, wy, forearmDegDown, scale, isNear) {
-    const r = (forearmDegDown * Math.PI) / 180;
-    ctx.save();
-    ctx.translate(wx, wy);
-    ctx.rotate(-r);
-    ctx.scale(scale, scale);
-    ctx.beginPath();
-    ctx.ellipse(0, 4.5, 3.6, 5.5, 0, 0, Math.PI * 2);
-    ctx.fillStyle = isNear ? PALETTE.skinNear : PALETTE.skinFar;
-    ctx.fill();
-    ctx.strokeStyle = PALETTE.skinStroke;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.restore();
-  }
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xffffff);
 
-  // Draws an anatomical male foot (barefoot/sock profile with heel, arch & toes)
-  // footDeg: 0 = flat horizontal pointing right (if dir=1) or left (if dir=-1)
-  function drawFootSide(ctx, ax, ay, footDeg, dir, scale, isNear) {
-    ctx.save();
-    ctx.translate(ax, ay);
-    ctx.rotate((footDeg * Math.PI) / 180);
-    ctx.scale(dir * scale, scale);
+    const camera = new THREE.PerspectiveCamera(30, 1.5, 0.1, 25);
 
-    ctx.beginPath();
-    ctx.moveTo(-4.5, -2);
-    ctx.quadraticCurveTo(-6.2, 4.5, -3.5, 6);
-    ctx.lineTo(14, 6);
-    ctx.quadraticCurveTo(17.5, 5.8, 16.5, 2.8);
-    ctx.quadraticCurveTo(9, 0.5, 3.5, -3);
-    ctx.closePath();
+    // 3-Point Photography Softbox Studio Lighting
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xf2eee9, 1.15);
+    hemi.position.set(0, 4, 0);
+    scene.add(hemi);
 
-    ctx.fillStyle = isNear ? PALETTE.skinNear : PALETTE.skinFar;
-    ctx.fill();
-    ctx.strokeStyle = PALETTE.skinStroke;
-    ctx.lineWidth = 1.15;
-    ctx.stroke();
-    ctx.restore();
-  }
+    const keyLight = new THREE.DirectionalLight(0xfffcf8, 1.45);
+    keyLight.position.set(1.9, 3.6, 2.4);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 1024;
+    keyLight.shadow.mapSize.height = 1024;
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 10;
+    const d = 1.55;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.radius = 3.5;
+    scene.add(keyLight);
 
-  // Draws a realistic masculine side-profile head (neck, jaw, beard shadow, nose, ear, short salt & pepper hair)
-  function drawMaleHeadSide(ctx, neckX, neckY, headX, headY, lookDeg, dir, scale) {
-    // Muscular male neck
-    drawContouredLimb(ctx, neckX, neckY, headX - dir * 1.5 * scale, headY + 3 * scale, 6.2 * scale, 5.4 * scale, 0.8 * scale, 0.5 * scale, PALETTE.skinNear, PALETTE.skinStroke);
+    // Cool Rim & Fill Lights so black athletic shirt & shorts show realistic 3D folds/contour
+    const fillLight = new THREE.DirectionalLight(0xeef5ff, 0.65);
+    fillLight.position.set(-2.4, 1.8, 1.4);
+    scene.add(fillLight);
 
-    ctx.save();
-    ctx.translate(headX, headY);
-    ctx.rotate((lookDeg * Math.PI) / 180);
-    ctx.scale(dir * scale, scale);
+    const rimLight = new THREE.DirectionalLight(0xdceeff, 0.58);
+    rimLight.position.set(-1.2, 2.5, -2.6);
+    scene.add(rimLight);
 
-    // Cranium + Masculine Jawline
-    ctx.beginPath();
-    ctx.moveTo(-9.5, -4);
-    ctx.bezierCurveTo(-10.5, -13, -1, -15.5, 6.5, -12.5);
-    ctx.bezierCurveTo(10.5, -10.5, 11, -5.5, 11, -2.5);
-    // Nose bridge
-    ctx.lineTo(13.4, 0.6);
-    ctx.quadraticCurveTo(13.6, 2.2, 11.2, 2.6);
-    // Upper lip & squared chin
-    ctx.lineTo(11.0, 6.8);
-    ctx.quadraticCurveTo(10.6, 10.2, 6.8, 10.5);
-    // Strong jawline back toward ear
-    ctx.lineTo(-1.5, 8.8);
-    ctx.quadraticCurveTo(-8.5, 6.5, -9.5, -4);
-    ctx.closePath();
-    ctx.fillStyle = PALETTE.skinNear;
-    ctx.fill();
-    ctx.strokeStyle = PALETTE.skinStroke;
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+    // Seamless Pure White Floor Shadow Catcher
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(8, 8),
+      new THREE.ShadowMaterial({ opacity: 0.13 })
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = 0.001;
+    shadowPlane.receiveShadow = true;
+    scene.add(shadowPlane);
 
-    // Subtle groomed beard/jaw shadow (48+ mature athletic look)
-    ctx.beginPath();
-    ctx.moveTo(0, 3.5);
-    ctx.quadraticCurveTo(5, 4.5, 10.8, 3.0);
-    ctx.lineTo(10.6, 7.2);
-    ctx.quadraticCurveTo(9.8, 10, 6.5, 10.2);
-    ctx.lineTo(-1.2, 8.4);
-    ctx.closePath();
-    ctx.fillStyle = PALETTE.beardShadow;
-    ctx.fill();
+    // Signature Sky-Blue Yoga Mat (#5FD0FA) matching reference screenshot
+    const matMaterial = new THREE.MeshStandardMaterial({
+      color: 0x62d0fa,
+      roughness: 0.68,
+      metalness: 0.02
+    });
+    const yogaMat = new THREE.Mesh(
+      createRoundedMatGeometry(0.74, 1.86, 0.014, 0.05),
+      matMaterial
+    );
+    yogaMat.receiveShadow = true;
+    yogaMat.castShadow = true;
+    scene.add(yogaMat);
 
-    // Short cropped salt-and-pepper male hair
-    ctx.beginPath();
-    ctx.moveTo(-9.6, -2.5);
-    ctx.bezierCurveTo(-11, -13.5, -1, -16.2, 7.5, -13);
-    ctx.quadraticCurveTo(10.2, -11.4, 9.4, -7.8);
-    ctx.quadraticCurveTo(4.5, -9.8, 1.2, -7.2);
-    ctx.quadraticCurveTo(-0.5, -4.5, -2.2, -2.2);
-    ctx.quadraticCurveTo(-3.2, -5.2, -5.0, -3.5);
-    ctx.lineTo(-6.2, 1.5);
-    ctx.quadraticCurveTo(-9.2, 1.0, -9.6, -2.5);
-    ctx.closePath();
-    ctx.fillStyle = PALETTE.hair;
-    ctx.fill();
+    // Subtle mat border trim shadow line (parented to yogaMat so it rotates together as one mat!)
+    const matEdge = new THREE.Mesh(
+      createRoundedMatGeometry(0.748, 1.868, 0.004, 0.052),
+      new THREE.MeshStandardMaterial({ color: 0x3eb6e6, roughness: 0.7 })
+    );
+    matEdge.position.y = -0.004;
+    yogaMat.add(matEdge);
 
-    // Silver-gray temple accent
-    ctx.beginPath();
-    ctx.arc(-2.5, -5.5, 2.6, 0, Math.PI * 2);
-    ctx.fillStyle = PALETTE.hairSilver;
-    ctx.globalAlpha = 0.45;
-    ctx.fill();
-    ctx.globalAlpha = 1;
+    // Studio Props (Chair, Frosted Architectural Wall, Countertop Barre)
+    const props = {};
 
-    // Ear & Eye/Brow
-    ctx.beginPath();
-    ctx.ellipse(-2.8, 0.8, 2.1, 3.4, -0.15, 0, Math.PI * 2);
-    ctx.fillStyle = PALETTE.skinNear;
-    ctx.fill();
-    ctx.strokeStyle = PALETTE.skinStroke;
-    ctx.lineWidth = 0.95;
-    ctx.stroke();
+    // 1. Minimalist Studio Bench / Chair
+    const chairGroup = new THREE.Group();
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x2a2e33, roughness: 0.65 });
+    const legSteel = new THREE.MeshStandardMaterial({ color: 0x8d959e, roughness: 0.35, metalness: 0.5 });
+    const seatMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.40), woodMat);
+    seatMesh.position.set(0, 0.44, -0.06);
+    seatMesh.castShadow = true;
+    seatMesh.receiveShadow = true;
+    chairGroup.add(seatMesh);
+    [
+      [-0.18, -0.23],
+      [0.18, -0.23],
+      [-0.18, 0.11],
+      [0.18, 0.11]
+    ].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.013, 0.44, 12), legSteel);
+      leg.position.set(lx, 0.22, lz);
+      leg.castShadow = true;
+      chairGroup.add(leg);
+    });
+    const backRest = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.22, 0.03), woodMat);
+    backRest.position.set(0, 0.66, -0.24);
+    chairGroup.add(backRest);
+    const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.32, 10), legSteel);
+    postL.position.set(-0.16, 0.60, -0.24);
+    const postR = postL.clone();
+    postR.position.x = 0.16;
+    chairGroup.add(postL, postR);
+    chairGroup.visible = false;
+    scene.add(chairGroup);
+    props.chair = chairGroup;
 
-    ctx.beginPath();
-    ctx.moveTo(6.5, -4.4);
-    ctx.lineTo(10.0, -3.8);
-    ctx.strokeStyle = PALETTE.hair;
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
+    // 2. Translucent Architectural Studio Wall
+    const wallGroup = new THREE.Group();
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xdff0f8,
+      transparent: true,
+      opacity: 0.36,
+      roughness: 0.15
+    });
+    const wallPanel = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.72, 0.025), glassMat);
+    wallPanel.position.set(0, 0.86, 0);
+    const wallFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.97, 0.03, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0x9aa6b2, roughness: 0.4 })
+    );
+    wallFrame.position.set(0, 0.025, 0);
+    wallGroup.add(wallPanel, wallFrame);
+    wallGroup.visible = false;
+    scene.add(wallGroup);
+    props.wall = wallGroup;
 
-    ctx.beginPath();
-    ctx.arc(8.2, -2.1, 1.15, 0, Math.PI * 2);
-    ctx.fillStyle = '#242C29';
-    ctx.fill();
+    // 3. Studio Mobility Barre / Countertop
+    const barreGroup = new THREE.Group();
+    const topBar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.022, 0.022, 0.78, 16),
+      new THREE.MeshStandardMaterial({ color: 0xb69574, roughness: 0.5 })
+    );
+    topBar.rotation.z = Math.PI / 2;
+    topBar.position.set(0, 0.88, 0.44);
+    topBar.castShadow = true;
+    [-0.35, 0.35].forEach((bx) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.88, 12), legSteel);
+      post.position.set(bx, 0.44, 0.44);
+      post.castShadow = true;
+      barreGroup.add(post);
+    });
+    barreGroup.add(topBar);
+    barreGroup.visible = false;
+    scene.add(barreGroup);
+    props.counter = barreGroup;
 
-    ctx.restore();
-  }
-
-  // Draws a realistic front-view masculine head with 3D yaw (-1..+1) and lateral tiltDeg
-  function drawMaleHeadFront(ctx, neckBaseX, neckBaseY, headX, headY, yaw, tiltDeg, scale) {
-    // Broad masculine neck + trapezius slope
-    ctx.beginPath();
-    ctx.moveTo(neckBaseX - 15 * scale, neckBaseY + 4 * scale);
-    ctx.quadraticCurveTo(neckBaseX - 7.5 * scale, neckBaseY - 2 * scale, headX - 6.5 * scale, headY + 8 * scale);
-    ctx.lineTo(headX + 6.5 * scale, headY + 8 * scale);
-    ctx.quadraticCurveTo(neckBaseX + 7.5 * scale, neckBaseY - 2 * scale, neckBaseX + 15 * scale, neckBaseY + 4 * scale);
-    ctx.closePath();
-    ctx.fillStyle = PALETTE.skinNear;
-    ctx.fill();
-    ctx.strokeStyle = PALETTE.skinStroke;
-    ctx.lineWidth = 1.1;
-    ctx.stroke();
-
-    ctx.save();
-    ctx.translate(headX, headY);
-    ctx.rotate((tiltDeg * Math.PI) / 180);
-    ctx.scale(scale, scale);
-
-    // Ears (shift subtly opposite to yaw)
-    const earShift = -yaw * 2.2;
-    [-10.6 + earShift, 10.6 + earShift].forEach((ex, i) => {
-      if ((i === 0 && yaw < -0.65) || (i === 1 && yaw > 0.65)) return;
-      ctx.beginPath();
-      ctx.ellipse(ex, 0.5, 2.0, 3.6, 0, 0, Math.PI * 2);
-      ctx.fillStyle = PALETTE.skinNear;
-      ctx.fill();
-      ctx.strokeStyle = PALETTE.skinStroke;
-      ctx.lineWidth = 0.9;
-      ctx.stroke();
+    /* ----------------------------------------------------------------------
+       MATERIALS & HIGH-RESOLUTION MALE TRAINER SKELETAL RIG
+       ---------------------------------------------------------------------- */
+    const skinMat = new THREE.MeshStandardMaterial({
+      color: 0xe2af93,
+      roughness: 0.56,
+      metalness: 0.02
+    });
+    const shirtMat = new THREE.MeshStandardMaterial({
+      color: 0x1c1f24,
+      roughness: 0.85,
+      metalness: 0.03
+    });
+    const shortsMat = new THREE.MeshStandardMaterial({
+      color: 0x181b20,
+      roughness: 0.82,
+      metalness: 0.03
+    });
+    const shoeMat = new THREE.MeshStandardMaterial({
+      color: 0x1f2329,
+      roughness: 0.65,
+      metalness: 0.06
+    });
+    const soleMat = new THREE.MeshStandardMaterial({
+      color: 0x111317,
+      roughness: 0.85
+    });
+    const hairMat = new THREE.MeshStandardMaterial({
+      color: 0x2c231e,
+      roughness: 0.82
     });
 
-    // Squared masculine face contour
-    ctx.beginPath();
-    ctx.moveTo(-10, -5);
-    ctx.bezierCurveTo(-10.5, -14.5, 10.5, -14.5, 10, -5);
-    ctx.lineTo(9.4, 4.2);
-    ctx.quadraticCurveTo(8.5, 9.8, 3.5, 11.4);
-    ctx.lineTo(-3.5, 11.4);
-    ctx.quadraticCurveTo(-8.5, 9.8, -9.4, 4.2);
-    ctx.closePath();
-    ctx.fillStyle = PALETTE.skinNear;
-    ctx.fill();
-    ctx.strokeStyle = PALETTE.skinStroke;
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+    // Load photorealistic equirectangular UV head texture
+    const texLoader = new THREE.TextureLoader();
+    const headFaceMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.58,
+      metalness: 0.01
+    });
+    texLoader.load('./icons/coach-head-uv.jpg', (tex) => {
+      if ('SRGBColorSpace' in THREE) tex.colorSpace = THREE.SRGBColorSpace;
+      headFaceMat.map = tex;
+      headFaceMat.needsUpdate = true;
+    });
 
-    // Subtle beard stubble contour
-    ctx.beginPath();
-    ctx.moveTo(-8.8, 3.2);
-    ctx.quadraticCurveTo(0, 5.5, 8.8, 3.2);
-    ctx.lineTo(8.5, 5.5);
-    ctx.quadraticCurveTo(7.5, 10.2, 3.2, 11.1);
-    ctx.lineTo(-3.2, 11.1);
-    ctx.quadraticCurveTo(-7.5, 10.2, -8.5, 5.5);
-    ctx.closePath();
-    ctx.fillStyle = PALETTE.beardShadow;
-    ctx.fill();
+    const rig = {};
+    const root = new THREE.Group();
+    scene.add(root);
+    rig.root = root;
 
-    // Facial features shifted by yaw (-1 = looking left, +1 = looking right)
-    const fx = yaw * 5.8;
-    // Brows & Eyes
-    ctx.strokeStyle = PALETTE.hair;
-    ctx.lineWidth = 1.35;
-    ctx.beginPath();
-    ctx.moveTo(fx - 6.2, -3.5);
-    ctx.lineTo(fx - 2.2, -3.2);
-    ctx.moveTo(fx + 2.2, -3.2);
-    ctx.lineTo(fx + 6.2, -3.5);
-    ctx.stroke();
+    // PELVIS (Standing hip height = 0.94m)
+    const pelvis = new THREE.Group();
+    pelvis.position.set(0, 0.94, 0);
+    root.add(pelvis);
+    rig.pelvis = pelvis;
 
-    ctx.fillStyle = '#242C29';
-    ctx.beginPath();
-    ctx.arc(fx - 4.2, -1.3, 1.15, 0, Math.PI * 2);
-    ctx.arc(fx + 4.2, -1.3, 1.15, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Nose & Calm mouth
-    ctx.strokeStyle = PALETTE.skinStroke;
-    ctx.lineWidth = 1.15;
-    ctx.beginPath();
-    ctx.moveTo(fx, -1.8);
-    ctx.lineTo(fx + yaw * 1.6, 2.8);
-    ctx.lineTo(fx - 1.1, 3.2);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(fx - 2.8, 6.6);
-    ctx.quadraticCurveTo(fx, 7.4, fx + 2.8, 6.6);
-    ctx.stroke();
-
-    // Cropped Male Hairline + Silver Temples
-    ctx.beginPath();
-    ctx.moveTo(-10.2, -3.2);
-    ctx.bezierCurveTo(-11.2, -15.8, 11.2, -15.8, 10.2, -3.2);
-    ctx.lineTo(9.2, -6.5);
-    ctx.quadraticCurveTo(0, -10.2, -9.2, -6.5);
-    ctx.closePath();
-    ctx.fillStyle = PALETTE.hair;
-    ctx.fill();
-
-    ctx.restore();
-  }
-
-  // Draws side-view male torso (fitted athletic T-shirt + curved spine + athletic shorts pelvis)
-  function drawSideTorso(ctx, hipX, hipY, shoulderX, shoulderY, spineArchOffset, scale, facingDir) {
-    const dx = shoulderX - hipX;
-    const dy = shoulderY - hipY;
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = (-dy / len) * facingDir; // points toward chest front
-    const ny = (dx / len) * facingDir;
-
-    const midX = (hipX + shoulderX) * 0.5 + nx * spineArchOffset;
-    const midY = (hipY + shoulderY) * 0.5 + ny * spineArchOffset;
-
-    const hipFront = [hipX + nx * 9.5 * scale, hipY + ny * 9.5 * scale];
-    const hipBack = [hipX - nx * 10.5 * scale, hipY - ny * 10.5 * scale];
-    const chestFront = [shoulderX + nx * 12.5 * scale, shoulderY + ny * 12.5 * scale];
-    const upperBack = [shoulderX - nx * 11.0 * scale, shoulderY - ny * 11.0 * scale];
-
-    const ctrlFront = [midX + nx * 12.5 * scale, midY + ny * 12.5 * scale];
-    const ctrlBack = [midX - nx * 11.5 * scale, midY - ny * 11.5 * scale];
-
-    // Athletic T-Shirt Torso
-    ctx.beginPath();
-    ctx.moveTo(hipBack[0], hipBack[1]);
-    ctx.quadraticCurveTo(ctrlBack[0], ctrlBack[1], upperBack[0], upperBack[1]);
-    ctx.quadraticCurveTo(shoulderX, shoulderY - 3 * scale, chestFront[0], chestFront[1]);
-    ctx.quadraticCurveTo(ctrlFront[0], ctrlFront[1], hipFront[0], hipFront[1]);
-    ctx.closePath();
-    ctx.fillStyle = PALETTE.shirtBody;
-    ctx.fill();
-    ctx.strokeStyle = PALETTE.shirtCollar;
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    // Pelvis Shorts Base Cap
-    ctx.beginPath();
-    ctx.ellipse(hipX, hipY, 10.5 * scale, 10.5 * scale, 0, 0, Math.PI * 2);
-    ctx.fillStyle = PALETTE.shortsNear;
-    ctx.fill();
-  }
-
-  // Draws side-view male leg (shorts upper thigh + sculpted quad/hamstring + calf + anatomical foot)
-  function drawSideLeg(ctx, hipX, hipY, kneeX, kneeY, ankleX, ankleY, footDeg, dir, scale, isNear) {
-    const skin = isNear ? PALETTE.skinNear : PALETTE.skinFar;
-    const shorts = isNear ? PALETTE.shortsNear : PALETTE.shortsFar;
-
-    // Bare thigh
-    drawContouredLimb(
-      ctx,
-      hipX,
-      hipY,
-      kneeX,
-      kneeY,
-      9.6 * scale,
-      6.4 * scale,
-      dir > 0 ? 2.6 * scale : 1.0 * scale,
-      dir > 0 ? 1.0 * scale : 2.6 * scale,
-      skin,
-      PALETTE.skinStroke
+    const pelvisMesh = createUpwardTorsoMesh(
+      0.20,
+      [
+        [0.0, 0.118],
+        [0.45, 0.138],
+        [1.0, 0.132]
+      ],
+      shortsMat,
+      1.19,
+      0.86
     );
+    pelvisMesh.position.y = -0.08;
+    pelvis.add(pelvisMesh);
 
-    // Athletic shorts leg sleeve (top 54% of thigh)
-    const sx = lerp(hipX, kneeX, 0.54);
-    const sy = lerp(hipY, kneeY, 0.54);
-    drawContouredLimb(ctx, hipX, hipY, sx, sy, 10.5 * scale, 8.8 * scale, 0.8 * scale, 0.8 * scale, shorts, '#1A2220');
+    // SPINE (Lumbar -> Mid-Thoracic, len 0.22m)
+    const spine = new THREE.Group();
+    spine.position.set(0, 0.07, 0);
+    pelvis.add(spine);
+    rig.spine = spine;
 
-    // Calf (gastrocnemius bulge on posterior side)
-    drawContouredLimb(
-      ctx,
-      kneeX,
-      kneeY,
-      ankleX,
-      ankleY,
-      6.3 * scale,
-      4.1 * scale,
-      dir > 0 ? 0.5 * scale : 2.4 * scale,
-      dir > 0 ? 2.4 * scale : 0.5 * scale,
-      skin,
-      PALETTE.skinStroke
+    const lumbarBottomCap = new THREE.Mesh(new THREE.SphereGeometry(0.126, 20, 16), shirtMat);
+    lumbarBottomCap.scale.set(1.18, 0.85, 0.84);
+    spine.add(lumbarBottomCap);
+
+    const lumbarMesh = createUpwardTorsoMesh(
+      0.25,
+      [
+        [0.0, 0.128],
+        [0.5, 0.134],
+        [1.0, 0.146]
+      ],
+      shirtMat,
+      1.20,
+      0.84
     );
+    lumbarMesh.position.y = -0.03;
+    spine.add(lumbarMesh);
 
-    // Foot
-    drawFootSide(ctx, ankleX, ankleY, footDeg, dir, scale, isNear);
-  }
+    // CHEST (Upper Thoracic, Pectorals, Shoulders, len 0.25m)
+    const chest = new THREE.Group();
+    chest.position.set(0, 0.20, 0);
+    spine.add(chest);
+    rig.chest = chest;
 
-  // Draws side-view male arm (short T-shirt sleeve over deltoid + bicep + forearm + hand)
-  function drawSideArm(ctx, shX, shY, elX, elY, wrX, wrY, scale, isNear) {
-    const skin = isNear ? PALETTE.skinNear : PALETTE.skinFar;
-    const sleeve = isNear ? PALETTE.shirtNear : PALETTE.shirtFar;
+    const chestBottomCap = new THREE.Mesh(new THREE.SphereGeometry(0.142, 20, 16), shirtMat);
+    chestBottomCap.scale.set(1.22, 0.8, 0.82);
+    chest.add(chestBottomCap);
 
-    // Upper arm bicep/tricep
-    drawContouredLimb(ctx, shX, shY, elX, elY, 6.8 * scale, 5.2 * scale, 1.4 * scale, 1.1 * scale, skin, PALETTE.skinStroke);
-
-    // T-shirt deltoid sleeve (top 48%)
-    const slX = lerp(shX, elX, 0.48);
-    const slY = lerp(shY, elY, 0.48);
-    drawContouredLimb(ctx, shX, shY, slX, slY, 7.8 * scale, 6.8 * scale, 0.8 * scale, 0.8 * scale, sleeve, PALETTE.shirtCollar);
-
-    // Forearm
-    drawContouredLimb(ctx, elX, elY, wrX, wrY, 5.1 * scale, 3.6 * scale, 1.1 * scale, 0.8 * scale, skin, PALETTE.skinStroke);
-
-    const angDown = (Math.atan2(wrX - elX, wrY - elY) * 180) / Math.PI;
-    drawHandSide(ctx, wrX, wrY, angDown, scale, isNear);
-  }
-
-  // Draws front-view male torso (V-taper athletic shirt + training shorts)
-  function drawFrontTorso(ctx, hipX, hipY, chestX, chestY, scale, torsoYaw = 0) {
-    const shHalf = (23 - Math.abs(torsoYaw) * 3.5) * scale;
-    const waistHalf = 14.5 * scale;
-    const hipHalf = 15.8 * scale;
-
-    // Shorts pelvis block
-    ctx.beginPath();
-    ctx.moveTo(hipX - waistHalf, hipY - 4 * scale);
-    ctx.lineTo(hipX + waistHalf, hipY - 4 * scale);
-    ctx.lineTo(hipX + hipHalf, hipY + 13 * scale);
-    ctx.lineTo(hipX + 1.5 * scale, hipY + 11 * scale);
-    ctx.lineTo(hipX - 1.5 * scale, hipY + 11 * scale);
-    ctx.lineTo(hipX - hipHalf, hipY + 13 * scale);
-    ctx.closePath();
-    ctx.fillStyle = PALETTE.shortsNear;
-    ctx.fill();
-    ctx.strokeStyle = '#1A2220';
-    ctx.lineWidth = 1.1;
-    ctx.stroke();
-
-    // V-Taper Athletic T-Shirt
-    ctx.beginPath();
-    ctx.moveTo(chestX - shHalf, chestY);
-    ctx.quadraticCurveTo(chestX, chestY - 5 * scale, chestX + shHalf, chestY);
-    ctx.quadraticCurveTo(
-      lerp(chestX + shHalf, hipX + waistHalf, 0.55),
-      lerp(chestY, hipY, 0.55),
-      hipX + waistHalf,
-      hipY
+    const chestMesh = createUpwardTorsoMesh(
+      0.26,
+      [
+        [0.0, 0.144],
+        [0.55, 0.162],
+        [0.86, 0.154],
+        [1.0, 0.078]
+      ],
+      shirtMat,
+      1.28,
+      0.80
     );
-    ctx.quadraticCurveTo(hipX, hipY + 3 * scale, hipX - waistHalf, hipY);
-    ctx.quadraticCurveTo(
-      lerp(chestX - shHalf, hipX - waistHalf, 0.55),
-      lerp(chestY, hipY, 0.55),
-      chestX - shHalf,
-      chestY
+    chestMesh.position.y = -0.02;
+    chest.add(chestMesh);
+
+    // Crew-neck ribbed T-shirt collar
+    const collar = new THREE.Mesh(
+      new THREE.TorusGeometry(0.068, 0.013, 12, 24),
+      shirtMat
     );
-    ctx.closePath();
-    ctx.fillStyle = PALETTE.shirtBody;
-    ctx.fill();
-    ctx.strokeStyle = PALETTE.shirtCollar;
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+    collar.rotation.x = Math.PI / 2 + 0.12;
+    collar.scale.set(1.06, 0.94, 1);
+    collar.position.set(0, 0.235, 0.01);
+    chest.add(collar);
 
-    // Subtle chest pectoral contour line + crew collar
-    ctx.beginPath();
-    ctx.arc(chestX, chestY - 2 * scale, 7.5 * scale, 0.1 * Math.PI, 0.9 * Math.PI);
-    ctx.strokeStyle = PALETTE.shirtCollar;
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
+    // NECK & SCULPTED PHOTOREALISTIC HEAD
+    const neck = new THREE.Group();
+    neck.position.set(0, 0.23, 0);
+    chest.add(neck);
+    rig.neck = neck;
 
-    const pecShift = torsoYaw * 7 * scale;
-    ctx.beginPath();
-    ctx.moveTo(chestX - 13 * scale + pecShift, chestY + 13 * scale);
-    ctx.quadraticCurveTo(chestX - 4 * scale + pecShift, chestY + 15 * scale, chestX - 1.5 * scale + pecShift, chestY + 12 * scale);
-    ctx.moveTo(chestX + 1.5 * scale + pecShift, chestY + 12 * scale);
-    ctx.quadraticCurveTo(chestX + 4 * scale + pecShift, chestY + 15 * scale, chestX + 13 * scale + pecShift, chestY + 13 * scale);
-    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+    const neckMesh = createUpwardTorsoMesh(
+      0.10,
+      [
+        [0.0, 0.060],
+        [0.5, 0.055],
+        [1.0, 0.053]
+      ],
+      skinMat,
+      1.0,
+      0.96
+    );
+    neck.add(neckMesh);
+
+    const head = new THREE.Group();
+    head.position.set(0, 0.095, 0.008);
+    neck.add(head);
+    rig.head = head;
+
+    // Sculpted Masculine Cranium + Jaw Ellipsoid with coach-head-uv.jpg
+    const headGeom = new THREE.SphereGeometry(0.105, 36, 28);
+    const posAttr = headGeom.attributes.position;
+    for (let idx = 0; idx < posAttr.count; idx++) {
+      let vx = posAttr.getX(idx);
+      let vy = posAttr.getY(idx);
+      let vz = posAttr.getZ(idx);
+      const jawTaper = vy < 0 ? 1.0 + vy * 1.35 : 1.0;
+      vz *= 0.86 * Math.max(0.78, jawTaper);
+      vy *= 1.11;
+      vx *= 0.96;
+      if (vy < -0.04 && vx > 0.02) {
+        vx += 0.008;
+      }
+      posAttr.setXYZ(idx, vx, vy, vz);
+    }
+    headGeom.computeVertexNormals();
+
+    const headMesh = new THREE.Mesh(headGeom, headFaceMat);
+    headMesh.rotation.y = -Math.PI / 2;
+    headMesh.position.set(0, 0.045, 0);
+    headMesh.castShadow = true;
+    head.add(headMesh);
+
+    [-0.089, 0.089].forEach((ex) => {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.019, 12, 10), skinMat);
+      ear.scale.set(0.42, 1.02, 0.70);
+      ear.position.set(ex, 0.045, -0.006);
+      head.add(ear);
+    });
+
+    const hairCrown = new THREE.Mesh(
+      new THREE.SphereGeometry(0.106, 26, 18, 0, Math.PI * 2, 0, Math.PI * 0.48),
+      hairMat
+    );
+    hairCrown.scale.set(0.88, 1.11, 0.99);
+    hairCrown.rotation.x = -0.26;
+    hairCrown.position.set(0, 0.052, -0.010);
+    hairCrown.castShadow = true;
+    head.add(hairCrown);
+
+    // Helper to build Left (+X) & Right (-X) Arms
+    function buildArm(sideSign) {
+      const shoulder = new THREE.Group();
+      shoulder.position.set(sideSign * 0.205, 0.205, 0);
+      chest.add(shoulder);
+
+      // Deltoid cap + Short black T-shirt sleeve
+      const deltoidCap = new THREE.Mesh(new THREE.SphereGeometry(0.062, 18, 16), shirtMat);
+      deltoidCap.scale.set(0.95, 1.05, 0.95);
+      deltoidCap.castShadow = true;
+      shoulder.add(deltoidCap);
+
+      const sleeveMesh = createTaperedLimbMesh(
+        0.135,
+        [
+          [0.0, 0.061],
+          [0.85, 0.055],
+          [1.0, 0.054]
+        ],
+        shirtMat
+      );
+      shoulder.add(sleeveMesh);
+
+      // Muscular Bicep/Tricep (len 0.275m)
+      const upperArmSkin = createTaperedLimbMesh(
+        0.275,
+        [
+          [0.0, 0.052],
+          [0.48, 0.051],
+          [0.82, 0.042],
+          [1.0, 0.039]
+        ],
+        skinMat,
+        0.96,
+        1.04
+      );
+      shoulder.add(upperArmSkin);
+
+      // Elbow & Forearm (len 0.255m)
+      const elbow = new THREE.Group();
+      elbow.position.set(0, -0.275, 0);
+      shoulder.add(elbow);
+
+      const elbowCap = new THREE.Mesh(new THREE.SphereGeometry(0.039, 14, 12), skinMat);
+      elbow.add(elbowCap);
+
+      const forearmMesh = createTaperedLimbMesh(
+        0.25,
+        [
+          [0.0, 0.040],
+          [0.28, 0.044],
+          [0.78, 0.031],
+          [1.0, 0.027]
+        ],
+        skinMat,
+        0.95,
+        1.05
+      );
+      elbow.add(forearmMesh);
+
+      // Wrist & Sculpted 3D Hand
+      const wrist = new THREE.Group();
+      wrist.position.set(0, -0.25, 0);
+      elbow.add(wrist);
+
+      const wristCap = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 10), skinMat);
+      wrist.add(wristCap);
+
+      const palm = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 12), skinMat);
+      palm.scale.set(0.58, 1.38, 0.94);
+      palm.position.set(0, -0.035, 0);
+      palm.castShadow = true;
+      wrist.add(palm);
+
+      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.026, 6, 8), skinMat);
+      thumb.position.set(0, -0.032, 0.028);
+      thumb.rotation.x = deg(-28);
+      wrist.add(thumb);
+
+      return { shoulder, elbow, wrist };
+    }
+
+    const leftArmRig = buildArm(1);
+    const rightArmRig = buildArm(-1);
+    rig.lArm = leftArmRig.shoulder;
+    rig.lForearm = leftArmRig.elbow;
+    rig.lHand = leftArmRig.wrist;
+    rig.rArm = rightArmRig.shoulder;
+    rig.rForearm = rightArmRig.elbow;
+    rig.rHand = rightArmRig.wrist;
+
+    // Helper to build Left (+X) & Right (-X) Legs + Black Shorts + Black Sneakers
+    function buildLeg(sideSign) {
+      const hip = new THREE.Group();
+      hip.position.set(sideSign * 0.096, -0.02, 0);
+      pelvis.add(hip);
+
+      const hipCap = new THREE.Mesh(new THREE.SphereGeometry(0.082, 16, 14), shortsMat);
+      hip.add(hipCap);
+
+      // Black Training Shorts Leg (top 0.22m of 0.42m thigh)
+      const shortsLeg = createTaperedLimbMesh(
+        0.225,
+        [
+          [0.0, 0.088],
+          [0.85, 0.081],
+          [1.0, 0.079]
+        ],
+        shortsMat,
+        0.98,
+        1.04
+      );
+      hip.add(shortsLeg);
+
+      // Sculpted Muscular Quadriceps / Thigh (len 0.42m)
+      const thighSkin = createTaperedLimbMesh(
+        0.42,
+        [
+          [0.0, 0.078],
+          [0.45, 0.073],
+          [0.82, 0.056],
+          [1.0, 0.052]
+        ],
+        skinMat,
+        0.96,
+        1.06
+      );
+      hip.add(thighSkin);
+
+      // Knee & Gastrocnemius Calf (len 0.41m)
+      const knee = new THREE.Group();
+      knee.position.set(0, -0.42, 0);
+      hip.add(knee);
+
+      const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.052, 16, 14), skinMat);
+      kneeCap.scale.set(0.95, 1.0, 1.04);
+      knee.add(kneeCap);
+
+      const calfMesh = createTaperedLimbMesh(
+        0.41,
+        [
+          [0.0, 0.051],
+          [0.28, 0.058],
+          [0.68, 0.041],
+          [1.0, 0.034]
+        ],
+        skinMat,
+        0.94,
+        1.06
+      );
+      knee.add(calfMesh);
+
+      // Ankle & Matte-Black Athletic Training Sneaker (sole sits at y = -0.09 from ankle -> total leg = 0.92m)
+      const ankle = new THREE.Group();
+      ankle.position.set(0, -0.41, 0);
+      knee.add(ankle);
+
+      const sockCollar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.037, 0.041, 0.035, 14),
+        shoeMat
+      );
+      sockCollar.position.set(0, -0.02, 0);
+      ankle.add(sockCollar);
+
+      const shoeUpper = new THREE.Mesh(new THREE.SphereGeometry(0.054, 18, 14), shoeMat);
+      shoeUpper.scale.set(0.84, 0.72, 1.85);
+      shoeUpper.position.set(0, -0.052, 0.042);
+      shoeUpper.castShadow = true;
+      shoeUpper.receiveShadow = true;
+      ankle.add(shoeUpper);
+
+      const shoeSole = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.020, 0.205), soleMat);
+      shoeSole.position.set(0, -0.078, 0.044);
+      shoeSole.castShadow = true;
+      shoeSole.receiveShadow = true;
+      ankle.add(shoeSole);
+
+      return { hip, knee, ankle };
+    }
+
+    const leftLegRig = buildLeg(1);
+    const rightLegRig = buildLeg(-1);
+    rig.lHip = leftLegRig.hip;
+    rig.lKnee = leftLegRig.knee;
+    rig.lAnkle = leftLegRig.ankle;
+    rig.rHip = rightLegRig.hip;
+    rig.rKnee = rightLegRig.knee;
+    rig.rAnkle = rightLegRig.ankle;
+
+    // Subtle Target-Joint Ground/Joint Focus Ring (optional soft sky-blue/gold studio aura)
+    const targetRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.09, 0.115, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0xe3be32,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.75
+      })
+    );
+    targetRing.visible = false;
+    scene.add(targetRing);
+
+    studio3D = { renderer, scene, camera, rig, yogaMat, props, targetRing };
+    return studio3D;
   }
 
-  // Draws studio floor mat, chair, wall, or countertop
-  function drawStudioFloor(ctx, y = 166) {
-    ctx.beginPath();
-    ctx.roundRect(38, y, 244, 6, 3);
-    ctx.fillStyle = PALETTE.matFill;
-    ctx.fill();
-    ctx.strokeStyle = PALETTE.matStroke;
-    ctx.lineWidth = 1;
-    ctx.stroke();
+  // Resets all skeleton transforms cleanly before applying an exercise pose
+  function resetRig(rig) {
+    rig.root.position.set(0, 0, 0);
+    rig.root.rotation.set(0, 0, 0);
+    rig.pelvis.position.set(0, 0.94, 0);
+    rig.pelvis.rotation.set(0, 0, 0);
+
+    [
+      rig.spine,
+      rig.chest,
+      rig.neck,
+      rig.head,
+      rig.lArm,
+      rig.lForearm,
+      rig.lHand,
+      rig.rArm,
+      rig.rForearm,
+      rig.rHand,
+      rig.lHip,
+      rig.lKnee,
+      rig.lAnkle,
+      rig.rHip,
+      rig.rKnee,
+      rig.rAnkle
+    ].forEach((b) => {
+      b.rotation.order = 'XYZ';
+      b.rotation.set(0, 0, 0);
+    });
+
+    // Natural relaxed anatomical standing A-pose defaults
+    rig.lArm.rotation.z = deg(11);
+    rig.rArm.rotation.z = deg(-11);
+    rig.lForearm.rotation.x = deg(-10);
+    rig.rForearm.rotation.x = deg(-10);
   }
 
-  function drawChairSide(ctx, seatX, seatY) {
-    ctx.strokeStyle = PALETTE.propStroke;
-    ctx.fillStyle = PALETTE.propWood;
-    ctx.lineWidth = 3.5;
-    ctx.lineCap = 'round';
-    // Legs & backrest
-    ctx.beginPath();
-    ctx.moveTo(seatX - 16, seatY - 42);
-    ctx.lineTo(seatX - 16, 166);
-    ctx.moveTo(seatX + 18, seatY);
-    ctx.lineTo(seatX + 20, 166);
-    ctx.stroke();
-    // Padded seat
-    ctx.beginPath();
-    ctx.roundRect(seatX - 18, seatY - 4, 40, 6, 3);
-    ctx.fill();
-    ctx.stroke();
+  // Reusable Cross-Legged Tailor Sit ON TOP of the Sky-Blue Yoga Mat (matching reference screenshot!)
+  function applySeatedCrossLeggedBase(rig) {
+    rig.pelvis.position.set(0, 0.145, -0.05);
+    rig.pelvis.rotation.x = deg(-2);
+
+    // Y-X-Y sequential quaternion rotation:
+    // 1) Yaw hip outward in horizontal floor plane (+/-36°),
+    // 2) Pitch thigh up to horizontal (-81° -> knee rests 6.5cm above mat),
+    // 3) Roll thigh externally around its shaft (+/-83° -> bent shin & sneaker cross horizontally on top of mat!)
+    rig.lHip.rotation.set(0, 0, 0);
+    rig.lHip.rotateY(deg(36));
+    rig.lHip.rotateX(deg(-81));
+    rig.lHip.rotateY(deg(83));
+    rig.lKnee.rotation.set(deg(122), 0, 0);
+    rig.lAnkle.rotation.set(deg(8), 0, 0);
+
+    rig.rHip.rotation.set(0, 0, 0);
+    rig.rHip.rotateY(deg(-36));
+    rig.rHip.rotateX(deg(-79));
+    rig.rHip.rotateY(deg(-83));
+    rig.rKnee.rotation.set(deg(126), 0, 0);
+    rig.rAnkle.rotation.set(deg(8), 0, 0);
+
+    // Hands resting naturally on knees unless overridden
+    rig.lArm.rotation.set(deg(-24), 0, deg(18));
+    rig.lForearm.rotation.set(deg(-36), 0, deg(-10));
+    rig.rArm.rotation.set(deg(-24), 0, deg(-18));
+    rig.rForearm.rotation.set(deg(-36), 0, deg(10));
   }
 
-  function drawWallSide(ctx, wallX) {
-    ctx.fillStyle = 'rgba(156, 130, 101, 0.14)';
-    ctx.fillRect(wallX, 18, 8, 148);
-    ctx.beginPath();
-    ctx.moveTo(wallX, 18);
-    ctx.lineTo(wallX, 166);
-    ctx.strokeStyle = PALETTE.propStroke;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-  }
-
-  function drawCounterSide(ctx, x, topY) {
-    ctx.fillStyle = 'rgba(156, 130, 101, 0.18)';
-    ctx.fillRect(x - 16, topY, 22, 166 - topY);
-    ctx.beginPath();
-    ctx.roundRect(x - 20, topY - 4, 28, 7, 3);
-    ctx.fillStyle = PALETTE.propWood;
-    ctx.fill();
-    ctx.strokeStyle = PALETTE.propStroke;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
-
-  function drawJointFocusGlow(ctx, x, y, nowSec, rBase = 12) {
-    const pulse = rBase + Math.sin(nowSec * 4.2) * 2.8;
-    ctx.beginPath();
-    ctx.arc(x, y, pulse, 0, Math.PI * 2);
-    ctx.fillStyle = PALETTE.accentGlow;
-    ctx.fill();
-    ctx.strokeStyle = PALETTE.accent;
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([3, 3]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-
-  function drawMotionArrow(ctx, x1, y1, cx, cy, x2, y2) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.quadraticCurveTo(cx, cy, x2, y2);
-    ctx.strokeStyle = PALETTE.accent;
-    ctx.lineWidth = 2.1;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-
-    const ang = Math.atan2(y2 - cy, x2 - cx);
-    ctx.translate(x2, y2);
-    ctx.rotate(ang);
-    ctx.beginPath();
-    ctx.moveTo(-6, -3.5);
-    ctx.lineTo(0, 0);
-    ctx.lineTo(-6, 3.5);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawPhaseCueBadge(ctx, cueText) {
-    if (!cueText) return;
-    ctx.save();
-    ctx.font = '600 10px "Plus Jakarta Sans", system-ui, sans-serif';
-    const w = Math.min(210, ctx.measureText(cueText).width + 16);
-    ctx.beginPath();
-    ctx.roundRect(8, 6, w, 20, 10);
-    ctx.fillStyle = 'rgba(31, 77, 61, 0.90)';
-    ctx.fill();
-    ctx.fillStyle = '#FAF7F2';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(cueText, 16, 16.5);
-    ctx.restore();
+  // Reusable Chair-Seated Base Pose
+  function applyChairSeatedBase(rig) {
+    rig.pelvis.position.set(0, 0.52, -0.04);
+    rig.lHip.rotation.set(deg(-86), 0, deg(5));
+    rig.lKnee.rotation.x = deg(86);
+    rig.rHip.rotation.set(deg(-86), 0, deg(-5));
+    rig.rKnee.rotation.x = deg(86);
+    rig.lArm.rotation.set(deg(-18), 0, deg(12));
+    rig.lForearm.rotation.set(deg(-45), 0, deg(-12));
+    rig.rArm.rotation.set(deg(-18), 0, deg(-12));
+    rig.rForearm.rotation.set(deg(-45), 0, deg(12));
   }
 
   /* ------------------------------------------------------------------------
-     COMPOSITE POSE HELPERS (Portrait, Standing Side, Standing Front, Chair, Floor)
+     29 CHOREOGRAPHED 3D EXERCISES ON THE SKY-BLUE YOGA MAT
      ------------------------------------------------------------------------ */
-
-  // Helper A: Zoomed Upper-Body Portrait (Front) — realistic neck-to-shoulder proportion
-  function renderFrontPortraitMale(ctx, opts) {
-    const cx = 160;
-    const shY = 114 + (opts.shDrop || 0);
-    const hipY = 190;
-    const sc = 1.42;
-
-    if (opts.rightArmBehind) {
-      drawSideArm(ctx, cx - 32, shY + 2, cx - 44, shY + 36, cx - 12, shY + 52, 1.25, false);
-    }
-
-    drawFrontTorso(ctx, cx, hipY, cx, shY, sc, opts.torsoYaw || 0);
-
-    if (!opts.rightArmBehind && !opts.customArms) {
-      drawSideArm(ctx, cx - 32, shY + 3, cx - 39, shY + 46, cx - 37, shY + 80, 1.24, true);
-    }
-    if (!opts.customArms) {
-      drawSideArm(ctx, cx + 32, shY + 3, cx + 39, shY + 46, cx + 37, shY + 80, 1.24, true);
-    }
-
-    if (opts.customArms) opts.customArms(ctx, cx, shY);
-
-    drawMaleHeadFront(
-      ctx,
-      cx,
-      shY - 3,
-      cx + (opts.headShiftX || 0),
-      79 + (opts.headShiftY || 0),
-      opts.yaw || 0,
-      opts.tiltDeg || 0,
-      1.46
-    );
-  }
-
-  // Helper B: Full-Body Front Standing Male (clear headroom below top-left cue pill)
-  function renderFullFrontMale(ctx, p) {
-    drawStudioFloor(ctx, 173);
-    const hipX = p.hipX ?? 160;
-    const hipY = p.hipY ?? 106;
-    const chestX = hipX + (p.sideBendX || 0);
-    const chestY = hipY - 37 + Math.abs(p.sideBendX || 0) * 0.15;
-    const sc = 0.94;
-
-    if (p.backdrop) p.backdrop(ctx);
-
-    const rHip = [hipX - 9, hipY + 8];
-    const lHip = [hipX + 9, hipY + 8];
-    const rKnee = limbEnd(rHip[0], rHip[1], 29, p.rThighDeg ?? -3);
-    const rAnkle = limbEnd(rKnee[0], rKnee[1], 28, p.rShinDeg ?? -1);
-    const lKnee = limbEnd(lHip[0], lHip[1], 29, p.lThighDeg ?? 3);
-    const lAnkle = limbEnd(lKnee[0], lKnee[1], 28, p.lShinDeg ?? 1);
-
-    drawSideLeg(ctx, rHip[0], rHip[1], rKnee[0], rKnee[1], rAnkle[0], rAnkle[1], 0, -1, sc, true);
-    drawSideLeg(ctx, lHip[0], lHip[1], lKnee[0], lKnee[1], lAnkle[0], lAnkle[1], 0, 1, sc, true);
-
-    drawFrontTorso(ctx, hipX, hipY, chestX, chestY, sc, p.torsoYaw || 0);
-
-    const headShift = (p.sideBendX || 0) * 1.45;
-    drawMaleHeadFront(ctx, chestX, chestY - 3, chestX + headShift, chestY - 20, p.headYaw || 0, p.headTilt || 0, 0.96);
-
-    const rSh = [chestX - 20 + (p.torsoYaw || 0) * 5, chestY + 2];
-    const lSh = [chestX + 20 + (p.torsoYaw || 0) * 5, chestY + 2];
-    const rEl = limbEnd(rSh[0], rSh[1], 22, p.rUpperArmDeg ?? -14);
-    const rWr = limbEnd(rEl[0], rEl[1], 20, p.rForearmDeg ?? -8);
-    const lEl = limbEnd(lSh[0], lSh[1], 22, p.lUpperArmDeg ?? 14);
-    const lWr = limbEnd(lEl[0], lEl[1], 20, p.lForearmDeg ?? 8);
-
-    drawSideArm(ctx, rSh[0], rSh[1], rEl[0], rEl[1], rWr[0], rWr[1], sc, true);
-    drawSideArm(ctx, lSh[0], lSh[1], lEl[0], lEl[1], lWr[0], lWr[1], sc, true);
-
-    return { chestX, chestY, hipX, hipY, rSh, lSh, lKnee, lAnkle };
-  }
-
-  /* ------------------------------------------------------------------------
-     29 CHOREOGRAPHED MALE TRAINER EXERCISE SCENES
-     ------------------------------------------------------------------------ */
-  const SCENES = {
-    // 1. Cervical Chin Tuck (Zoomed Side Profile Male — natural masculine neck length)
-    'nk-chin-tuck': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 4.2, [
-        { at: 0.0, pose: { glide: 9 }, cue: '1. Relax tall · Neutral gaze' },
-        { at: 0.35, pose: { glide: -7 }, cue: '2. Glide head straight back' },
-        { at: 0.75, pose: { glide: -7 }, cue: '3. Hold 5s · Lengthen neck' },
-        { at: 1.0, pose: { glide: 9 }, cue: '4. Release smoothly' }
+  const POSES_3D = {
+    // 1. Upper Trap & Neck Release — EXACT pose from user's reference screenshot!
+    'nk-upper-trap-release': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 4.8, [
+        { at: 0.0, p: { tilt: 6, armReach: 72, handFold: 0.7 }, cue: 'Sit tall · Extend arm out' },
+        { at: 0.35, p: { tilt: 26, armReach: 88, handFold: 1.0 }, cue: 'Gently tilt head · Reach fingertips' },
+        { at: 0.8, p: { tilt: 26, armReach: 88, handFold: 1.0 }, cue: 'Hold & breathe into side of neck' },
+        { at: 1.0, p: { tilt: 6, armReach: 72, handFold: 0.7 }, cue: 'Release smoothly' }
       ]);
-      const shX = 152;
-      const shY = 122;
-      drawSideTorso(ctx, 150, 190, shX, shY, 0, 1.48, 1);
-      drawJointFocusGlow(ctx, shX + 2, 102, t, 14);
-      drawMaleHeadSide(ctx, shX, shY - 5, shX + 5 + pose.glide, 86, 0, 1, 1.48);
-      drawSideArm(ctx, shX - 2, shY + 6, shX - 4, 170, shX + 6, 194, 1.38, true);
-      drawMotionArrow(ctx, 198, 84, 188, 84, 176, 84);
-      drawPhaseCueBadge(ctx, cue);
+      applySeatedCrossLeggedBase(s.rig);
+      // Left arm extended straight out horizontally to the side (matching screenshot!)
+      s.rig.lArm.rotation.set(deg(-4), 0, deg(p.armReach));
+      s.rig.lForearm.rotation.set(deg(-4), 0, 0);
+      // Right arm raised with elbow out & forearm folded UP-and-INWARD (-122 deg) so hand rests over crown of head!
+      s.rig.rArm.rotation.set(deg(-10), 0, deg(-118 * p.handFold - 45 * (1 - p.handFold)));
+      s.rig.rForearm.rotation.set(deg(-8), 0, deg(-122 * p.handFold - 35 * (1 - p.handFold)));
+      // Head tilting toward right shoulder
+      s.rig.neck.rotation.z = deg(p.tilt * 0.45);
+      s.rig.head.rotation.z = deg(p.tilt * 0.65);
+      s.rig.head.rotation.y = deg(6);
+      return { cam: [0.95, 0.96, 2.32], target: [0.06, 0.44, 0], matRotY: deg(-26), cue };
     },
 
-    // 2. Controlled Neck Rotation (Zoomed Front Portrait Male)
-    'nk-diagonal-rotation': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 5.2, [
-        { at: 0.0, pose: { yaw: 0 }, cue: 'Sit tall · Collarbones down' },
-        { at: 0.25, pose: { yaw: -0.95 }, cue: 'Turn chin over right shoulder' },
-        { at: 0.42, pose: { yaw: -0.95 }, cue: 'Breathe softly at end range' },
-        { at: 0.68, pose: { yaw: 0.95 }, cue: 'Sweep smoothly to left side' },
-        { at: 0.85, pose: { yaw: 0.95 }, cue: 'Shoulders stay square' },
-        { at: 1.0, pose: { yaw: 0 }, cue: 'Return to center' }
+    // 2. Cervical Chin Tuck & Axial Glide (3/4 Seated Cross-Legged on Blue Mat)
+    'nk-chin-tuck': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 4.2, [
+        { at: 0.0, p: { fwd: 16, headCounter: -14 }, cue: 'Sit tall · Gaze level' },
+        { at: 0.35, p: { fwd: -14, headCounter: 16 }, cue: 'Glide chin & head straight back' },
+        { at: 0.78, p: { fwd: -14, headCounter: 16 }, cue: 'Hold 5s · Lengthen back of neck' },
+        { at: 1.0, p: { fwd: 16, headCounter: -14 }, cue: 'Release gently' }
       ]);
-      drawJointFocusGlow(ctx, 160, 86, t, 15);
-      renderFrontPortraitMale(ctx, { yaw: pose.yaw });
-      drawMotionArrow(ctx, 126, 46, 160, 32, 194, 46);
-      drawPhaseCueBadge(ctx, cue);
+      applySeatedCrossLeggedBase(s.rig);
+      s.rig.neck.rotation.x = deg(p.fwd);
+      s.rig.head.rotation.x = deg(p.headCounter);
+      return { cam: [1.35, 0.92, 1.65], target: [0, 0.48, 0], matRotY: deg(-18), cue };
     },
 
-    // 3. Upper Trap & Levator Release (Zoomed Front Portrait Male)
-    'nk-upper-trap-release': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 4.8, [
-        { at: 0.0, pose: { tilt: 0, shDrop: 0 }, cue: 'Anchor arm behind lower back' },
-        { at: 0.35, pose: { tilt: 23, shDrop: 3 }, cue: 'Tilt ear gently toward shoulder' },
-        { at: 0.78, pose: { tilt: 23, shDrop: 3 }, cue: 'Hold & breathe into side of neck' },
-        { at: 1.0, pose: { tilt: 0, shDrop: 0 }, cue: 'Return upright slowly' }
+    // 3. Controlled Neck Rotation & Mirror Check (Seated Cross-Legged on Blue Mat)
+    'nk-diagonal-rotation': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 5.2, [
+        { at: 0.0, p: { yaw: 0 }, cue: 'Sit tall · Shoulders relaxed' },
+        { at: 0.25, p: { yaw: -62 }, cue: 'Turn chin smoothly over right shoulder' },
+        { at: 0.42, p: { yaw: -62 }, cue: 'Breathe softly at end range' },
+        { at: 0.7, p: { yaw: 62 }, cue: 'Sweep smoothly over left shoulder' },
+        { at: 0.86, p: { yaw: 62 }, cue: 'Collarbones stay calm & square' },
+        { at: 1.0, p: { yaw: 0 }, cue: 'Return to center' }
       ]);
-      drawJointFocusGlow(ctx, 136, 94, t, 16);
-      renderFrontPortraitMale(ctx, {
-        rightArmBehind: true,
-        tiltDeg: pose.tilt,
-        headShiftX: pose.tilt * 0.42,
-        shDrop: pose.shDrop
-      });
-      drawPhaseCueBadge(ctx, cue);
+      applySeatedCrossLeggedBase(s.rig);
+      s.rig.neck.rotation.y = deg(p.yaw * 0.35);
+      s.rig.head.rotation.y = deg(p.yaw * 0.65);
+      return { cam: [0.85, 0.94, 2.05], target: [0, 0.46, 0], matRotY: deg(-24), cue };
     },
 
-    // 4. Scapular Wall Slides (Front Male Against Studio Wall)
-    'sh-wall-slides': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 4.6, [
-        { at: 0.0, pose: { uDeg: 85, fDeg: 174 }, cue: 'Back & ribs flat on wall (90° W)' },
-        { at: 0.45, pose: { uDeg: 142, fDeg: 168 }, cue: 'Slide arms up into overhead Y' },
-        { at: 0.65, pose: { uDeg: 142, fDeg: 168 }, cue: 'Keep ribs down · Zero shrug' },
-        { at: 1.0, pose: { uDeg: 85, fDeg: 174 }, cue: 'Draw shoulder blades down' }
+    // 4. Scapular Wall Slides (Standing Against Translucent Studio Wall)
+    'sh-wall-slides': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 4.6, [
+        { at: 0.0, p: { shZ: 82, elZ: 78 }, cue: '90° W-position · Back flat on wall' },
+        { at: 0.45, p: { shZ: 138, elZ: 28 }, cue: 'Slide arms smoothly up into Y' },
+        { at: 0.7, p: { shZ: 138, elZ: 28 }, cue: 'Ribs stay down · Zero shoulder shrug' },
+        { at: 1.0, p: { shZ: 82, elZ: 78 }, cue: 'Draw shoulder blades down' }
       ]);
-      const joints = renderFullFrontMale(ctx, {
-        rUpperArmDeg: -pose.uDeg,
-        rForearmDeg: -pose.fDeg,
-        lUpperArmDeg: pose.uDeg,
-        lForearmDeg: pose.fDeg,
-        backdrop: (c) => {
-          c.fillStyle = 'rgba(156,130,101,0.10)';
-          c.fillRect(96, 18, 128, 148);
-          c.strokeStyle = 'rgba(110,90,68,0.28)';
-          c.strokeRect(96, 18, 128, 148);
-        }
-      });
-      drawJointFocusGlow(ctx, joints.rSh[0], joints.rSh[1], t, 12);
-      drawJointFocusGlow(ctx, joints.lSh[0], joints.lSh[1], t, 12);
-      drawPhaseCueBadge(ctx, cue);
+      s.props.wall.visible = true;
+      s.props.wall.position.set(0, 0, -0.17);
+      s.rig.lHip.rotation.z = deg(4);
+      s.rig.rHip.rotation.z = deg(-4);
+      // Goalpost arms rotated outward in coronal plane against wall
+      s.rig.lArm.rotation.set(deg(-6), 0, deg(p.shZ));
+      s.rig.lForearm.rotation.set(0, 0, deg(p.elZ));
+      s.rig.rArm.rotation.set(deg(-6), 0, deg(-p.shZ));
+      s.rig.rForearm.rotation.set(0, 0, deg(-p.elZ));
+      return { cam: [1.15, 1.28, 2.65], target: [0, 0.96, 0], matRotY: 0, cue };
     },
 
-    // 5. Standing Shoulder CARs (Side Standing Male 360° Joint Circle)
-    'sh-cars': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 5.2, [
-        { at: 0.0, pose: { armDeg: 8 }, cue: 'Brace core · Torso stays still' },
-        { at: 0.28, pose: { armDeg: 110 }, cue: 'Sweep straight arm forward & up' },
-        { at: 0.52, pose: { armDeg: 178 }, cue: 'Rotate thumb out at overhead peak' },
-        { at: 0.78, pose: { armDeg: 255 }, cue: 'Circle slowly behind hip' },
-        { at: 1.0, pose: { armDeg: 368 }, cue: 'Complete full joint circle' }
+    // 5. Standing Shoulder CARs (360° Controlled Joint Circle)
+    'sh-cars': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 5.2, [
+        { at: 0.0, p: { rx: 0, rz: 10 }, cue: 'Stand tall · Core braced' },
+        { at: 0.28, p: { rx: -105, rz: 8 }, cue: 'Raise straight arm forward & up' },
+        { at: 0.52, p: { rx: -180, rz: 24 }, cue: 'Rotate palm outward at overhead peak' },
+        { at: 0.78, p: { rx: -265, rz: 20 }, cue: 'Sweep smoothly behind hip' },
+        { at: 1.0, p: { rx: -360, rz: 10 }, cue: 'Complete full joint circle' }
       ]);
-      drawStudioFloor(ctx, 166);
-      const hipX = 156, hipY = 100, shX = 156, shY = 58;
-      // Orbit dashed guide
-      ctx.beginPath();
-      ctx.arc(shX, shY, 40, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(200, 90, 50, 0.30)';
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([4, 4]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      drawSideLeg(ctx, hipX - 2, hipY, hipX - 1, 133, hipX - 2, 160, 0, 1, 0.96, false);
-      drawSideTorso(ctx, hipX, hipY, shX, shY, 0, 0.96, 1);
-      drawMaleHeadSide(ctx, shX, shY - 4, shX + 3, shY - 19, 0, 1, 0.98);
-      drawSideLeg(ctx, hipX, hipY, hipX + 2, 133, hipX, 160, 0, 1, 0.96, true);
-
-      drawJointFocusGlow(ctx, shX, shY, t, 13);
-      const el = limbEnd(shX, shY, 22, pose.armDeg);
-      const wr = limbEnd(el[0], el[1], 20, pose.armDeg);
-      drawSideArm(ctx, shX, shY, el[0], el[1], wr[0], wr[1], 0.96, true);
-      drawPhaseCueBadge(ctx, cue);
+      s.rig.lArm.rotation.set(deg(p.rx), 0, deg(p.rz));
+      s.rig.lForearm.rotation.set(deg(-4), 0, 0);
+      return { cam: [1.75, 1.26, 2.35], target: [0, 0.94, 0], matRotY: deg(-12), cue };
     },
 
-    // 6. Doorway & Sternum Pectoral Opener (Front Male in Doorway)
-    'sh-sternum-opener': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 4.6, [
-        { at: 0.0, pose: { sc: 0.94, uDeg: 82 }, cue: 'Forearms vertical on doorframe' },
-        { at: 0.4, pose: { sc: 1.01, uDeg: 74 }, cue: 'Step gently forward · Lift sternum' },
-        { at: 0.8, pose: { sc: 1.01, uDeg: 74 }, cue: 'Breathe slowly · Open chest' },
-        { at: 1.0, pose: { sc: 0.94, uDeg: 82 }, cue: 'Ease back gently' }
+    // 6. Doorway & Sternum Pectoral Opener
+    'sh-sternum-opener': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 4.6, [
+        { at: 0.0, p: { stepZ: 0, arch: -4, shBack: 8 }, cue: 'Forearms up · Tall posture' },
+        { at: 0.4, p: { stepZ: 0.10, arch: -14, shBack: 24 }, cue: 'Step gently through · Lift sternum' },
+        { at: 0.8, p: { stepZ: 0.10, arch: -14, shBack: 24 }, cue: 'Hold & breathe · Open anterior chest' },
+        { at: 1.0, p: { stepZ: 0, arch: -4, shBack: 8 }, cue: 'Ease back smoothly' }
       ]);
-      renderFullFrontMale(ctx, {
-        rUpperArmDeg: -pose.uDeg,
-        rForearmDeg: -178,
-        lUpperArmDeg: pose.uDeg,
-        lForearmDeg: 178,
-        backdrop: (c) => {
-          c.strokeStyle = PALETTE.propWood;
-          c.lineWidth = 5;
-          c.strokeRect(114, 18, 92, 148);
-        }
-      });
-      drawJointFocusGlow(ctx, 160, 68, t, 15 * pose.sc);
-      drawPhaseCueBadge(ctx, cue);
+      s.rig.pelvis.position.z = p.stepZ;
+      s.rig.lHip.rotation.x = deg(-14);
+      s.rig.lKnee.rotation.x = deg(16);
+      s.rig.rHip.rotation.x = deg(12);
+      s.rig.chest.rotation.x = deg(p.arch);
+      s.rig.lArm.rotation.set(0, deg(-p.shBack), deg(84));
+      s.rig.lForearm.rotation.set(0, 0, deg(82));
+      s.rig.rArm.rotation.set(0, deg(p.shBack), deg(-84));
+      s.rig.rForearm.rotation.set(0, 0, deg(-82));
+      return { cam: [1.35, 1.28, 2.55], target: [0, 0.96, 0], matRotY: 0, cue };
     },
 
-    // 7. Cross-Body Posterior Capsule Release (Zoomed Front Portrait Male)
-    'sh-posterior-capsule': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 4.6, [
-        { at: 0.0, pose: { pull: 0 }, cue: 'Keep working shoulder blade down' },
-        { at: 0.35, pose: { pull: 18 }, cue: 'Draw arm smoothly across chest' },
-        { at: 0.8, pose: { pull: 18 }, cue: 'Hold 30s · Feel back of shoulder' },
-        { at: 1.0, pose: { pull: 0 }, cue: 'Release gently' }
+    // 7. Cross-Body Posterior Capsule Release (Seated Cross-Legged on Blue Mat)
+    'sh-posterior-capsule': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 4.6, [
+        { at: 0.0, p: { crossY: 22, cradle: 38 }, cue: 'Pin working shoulder blade down' },
+        { at: 0.35, p: { crossY: 58, cradle: 74 }, cue: 'Draw arm smoothly across chest' },
+        { at: 0.8, p: { crossY: 58, cradle: 74 }, cue: 'Hold 30s · Feel back of shoulder' },
+        { at: 1.0, p: { crossY: 22, cradle: 38 }, cue: 'Release smoothly' }
       ]);
-      drawJointFocusGlow(ctx, 126, 112, t, 16);
-      renderFrontPortraitMale(ctx, {
-        customArms: (c, cx, shY) => {
-          // Right arm crossing horizontally across chest
-          drawSideArm(c, cx - 32, shY + 4, cx + 2 + pose.pull * 0.7, shY + 14, cx + 38 + pose.pull, shY + 10, 1.26, true);
-          // Left arm cradling elbow
-          drawSideArm(c, cx + 32, shY + 4, cx + 22, shY + 42, cx + 6 + pose.pull * 0.5, shY + 12, 1.26, true);
-        }
-      });
-      drawPhaseCueBadge(ctx, cue);
+      applySeatedCrossLeggedBase(s.rig);
+      // Right arm reaching across chest toward left
+      s.rig.rArm.rotation.set(deg(-78), deg(-p.crossY), deg(-8));
+      s.rig.rForearm.rotation.set(deg(-14), 0, 0);
+      // Left forearm cradling right elbow
+      s.rig.lArm.rotation.set(deg(-55), deg(24), deg(10));
+      s.rig.lForearm.rotation.set(deg(-p.cradle), 0, deg(-25));
+      return { cam: [0.92, 0.94, 2.05], target: [0, 0.46, 0], matRotY: deg(-24), cue };
     },
 
-    // 8. Side-Lying Open Book Thoracic Rotation
-    'sp-open-book': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 4.8, [
-        { at: 0.0, pose: { openDeg: 85, headYaw: 0.8 }, cue: 'Side-lying · Knees stacked at 90°' },
-        { at: 0.45, pose: { openDeg: -72, headYaw: -0.7 }, cue: 'Arc top arm open across floor' },
-        { at: 0.78, pose: { openDeg: -72, headYaw: -0.7 }, cue: 'Exhale · Let upper ribs melt open' },
-        { at: 1.0, pose: { openDeg: 85, headYaw: 0.8 }, cue: 'Close book with control' }
+    // 8. Side-Lying Open Book Thoracic Rotation (On Sky-Blue Yoga Mat)
+    'sp-open-book': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 4.8, [
+        { at: 0.0, p: { twist: 0, armOpen: -86 }, cue: 'Side-lying · Knees stacked at 90°' },
+        { at: 0.45, p: { twist: 68, armOpen: 65 }, cue: 'Arc top arm open toward floor' },
+        { at: 0.78, p: { twist: 68, armOpen: 65 }, cue: 'Exhale · Let upper ribs melt open' },
+        { at: 1.0, p: { twist: 0, armOpen: -86 }, cue: 'Close book smoothly' }
       ]);
-      drawStudioFloor(ctx, 152);
-      const hipX = 148, hipY = 140, shX = 102, shY = 138;
-      // Stacked bent 90-degree legs on mat
-      drawSideLeg(ctx, hipX, hipY, 186, 122, 206, 145, 70, 1, 0.92, false);
-      drawSideLeg(ctx, hipX, hipY, 184, 125, 204, 147, 70, 1, 0.92, true);
-      // Bottom arm extended forward on mat
-      drawSideArm(ctx, shX, shY, 130, 144, 158, 145, 0.9, false);
-
-      drawSideTorso(ctx, hipX, hipY, shX, shY, 0, 0.92, -1);
-      drawMaleHeadFront(ctx, shX - 4, shY, 80, 136, pose.headYaw, -82, 0.94);
-
-      drawJointFocusGlow(ctx, 122, 138, t, 14);
-      // Top arm arcing open in huge semi-circle
-      const el = limbEnd(shX, shY - 3, 24, pose.openDeg);
-      const wr = limbEnd(el[0], el[1], 22, pose.openDeg);
-      drawSideArm(ctx, shX, shY - 3, el[0], el[1], wr[0], wr[1], 0.94, true);
-      drawMotionArrow(ctx, 148, 108, 110, 66, 62, 104);
-      drawPhaseCueBadge(ctx, cue);
+      // Lying on right side along mat
+      s.rig.pelvis.position.set(-0.08, 0.14, -0.10);
+      s.rig.pelvis.rotation.set(0, deg(90), deg(88));
+      // Stacked 90-degree knees
+      s.rig.lHip.rotation.x = deg(-82);
+      s.rig.lKnee.rotation.x = deg(85);
+      s.rig.rHip.rotation.x = deg(-82);
+      s.rig.rKnee.rotation.x = deg(85);
+      // Bottom arm forward
+      s.rig.rArm.rotation.x = deg(-86);
+      // Thoracic rotation + top left arm opening like a book
+      s.rig.spine.rotation.y = deg(p.twist * 0.45);
+      s.rig.chest.rotation.y = deg(p.twist * 0.55);
+      s.rig.head.rotation.y = deg(p.twist * 0.5);
+      s.rig.lArm.rotation.set(deg(p.armOpen), 0, deg(14));
+      return { cam: [1.55, 1.38, 1.95], target: [0, 0.22, 0.05], matRotY: 0, cue };
     },
 
-    // 9. Segmental Cat-Cow Spinal Wave (Side Quadruped Male)
-    'sp-cat-cow': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 4.8, [
-        { at: 0.0, pose: { arch: -14, headLook: 18, headY: -8 }, cue: 'Inhale (Cow): Tip pelvis & lift chest' },
-        { at: 0.5, pose: { arch: 17, headLook: -32, headY: 10 }, cue: 'Exhale (Cat): Tuck tailbone & round back' },
-        { at: 1.0, pose: { arch: -14, headLook: 18, headY: -8 }, cue: 'Inhale (Cow): Ripple spine open' }
+    // 9. Segmental Cat-Cow Spinal Wave (Quadruped Hands-and-Knees on Blue Mat)
+    'sp-cat-cow': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 4.8, [
+        { at: 0.0, p: { sp: -16, ch: -14, hd: -28, py: 0.52, armComp: -78 }, cue: 'Inhale (Cow): Tip pelvis & lift chest' },
+        { at: 0.5, p: { sp: 22, ch: 22, hd: 28, py: 0.55, armComp: -104 }, cue: 'Exhale (Cat): Tuck tailbone & round back' },
+        { at: 1.0, p: { sp: -16, ch: -14, hd: -28, py: 0.52, armComp: -78 }, cue: 'Inhale (Cow): Ripple spine open' }
       ]);
-      drawStudioFloor(ctx, 158);
-      const hipX = 122, hipY = 104, shX = 186, shY = 102;
+      s.rig.pelvis.position.set(0, p.py, -0.26);
+      s.rig.pelvis.rotation.x = deg(86);
+      s.rig.spine.rotation.x = deg(p.sp);
+      s.rig.chest.rotation.x = deg(p.ch);
+      s.rig.neck.rotation.x = deg(p.hd * 0.4);
+      s.rig.head.rotation.x = deg(p.hd * 0.6);
 
-      // Far arm & knee
-      drawSideLeg(ctx, hipX - 3, hipY, 120, 151, 90, 153, 85, -1, 0.92, false);
-      drawSideArm(ctx, shX - 3, shY, 186, 130, 188, 152, 0.92, false);
+      // Thighs vertical to knees on mat, shins flat back on mat
+      s.rig.lHip.rotation.x = deg(-88);
+      s.rig.lKnee.rotation.x = deg(88);
+      s.rig.rHip.rotation.x = deg(-88);
+      s.rig.rKnee.rotation.x = deg(88);
 
-      // Articulated arching/rounding torso
-      drawSideTorso(ctx, hipX, hipY, shX, shY, pose.arch, 0.94, 1);
-      drawJointFocusGlow(ctx, 154, 102 - pose.arch * 0.8, t, 15);
-      drawMaleHeadSide(ctx, shX + 3, shY - 2, 207, shY - 4 + pose.headY, pose.headLook, 1, 0.94);
-
-      // Near arm & knee
-      drawSideLeg(ctx, hipX, hipY, 124, 152, 93, 154, 85, -1, 0.94, true);
-      drawSideArm(ctx, shX, shY + 2, 190, 131, 192, 153, 0.94, true);
-      drawPhaseCueBadge(ctx, cue);
+      // Arms vertical down to palms on mat (compensating for spine/chest pitch)
+      s.rig.lArm.rotation.set(deg(p.armComp), 0, deg(5));
+      s.rig.lForearm.rotation.x = deg(-4);
+      s.rig.rArm.rotation.set(deg(p.armComp), 0, deg(-5));
+      s.rig.rForearm.rotation.x = deg(-4);
+      return { cam: [1.95, 0.96, 1.45], target: [0, 0.38, 0.02], matRotY: 0, cue };
     },
 
-    // 10. Seated Thoracic Rotation & Reach (Front Chair-Seated Male)
-    'sp-seated-rotation': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 4.8, [
-        { at: 0.0, pose: { yaw: 0 }, cue: 'Sit tall · Knees locked forward' },
-        { at: 0.28, pose: { yaw: -0.9 }, cue: 'Rotate ribcage right (45°+)' },
-        { at: 0.44, pose: { yaw: -0.9 }, cue: 'Exhale · Gain 2° effortless turn' },
-        { at: 0.72, pose: { yaw: 0.9 }, cue: 'Rotate ribcage smoothly left' },
-        { at: 0.88, pose: { yaw: 0.9 }, cue: 'Hips stay glued to chair' },
-        { at: 1.0, pose: { yaw: 0 }, cue: 'Return to center' }
+    // 10. Seated Thoracic Rotation & Reach (On Studio Bench Over Blue Mat)
+    'sp-seated-rotation': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 4.8, [
+        { at: 0.0, p: { twist: 0 }, cue: 'Sit tall · Knees locked forward' },
+        { at: 0.28, p: { twist: -48 }, cue: 'Rotate ribcage right (45°+)' },
+        { at: 0.45, p: { twist: -48 }, cue: 'Exhale · Keep hips glued still' },
+        { at: 0.72, p: { twist: 48 }, cue: 'Rotate ribcage smoothly left' },
+        { at: 0.88, p: { twist: 48 }, cue: 'Tall crown · Smooth nasal breath' },
+        { at: 1.0, p: { twist: 0 }, cue: 'Return to center' }
       ]);
-      drawStudioFloor(ctx, 166);
-      // Front chair seat & legs
-      ctx.fillStyle = PALETTE.propWood;
-      ctx.fillRect(134, 120, 52, 6);
-      ctx.strokeStyle = PALETTE.propStroke;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(138, 126); ctx.lineTo(136, 166);
-      ctx.moveTo(182, 126); ctx.lineTo(184, 166);
-      ctx.stroke();
+      s.props.chair.visible = true;
+      applyChairSeatedBase(s.rig);
+      // Arms crossed neatly over chest
+      s.rig.lArm.rotation.set(deg(-56), deg(-28), deg(-12));
+      s.rig.lForearm.rotation.set(deg(-82), 0, deg(-38));
+      s.rig.rArm.rotation.set(deg(-56), deg(28), deg(12));
+      s.rig.rForearm.rotation.set(deg(-82), 0, deg(38));
 
-      const hipX = 160, hipY = 112, chestX = 160 + pose.yaw * 4, chestY = 72;
-      drawFrontTorso(ctx, hipX, hipY, chestX, chestY, 0.96, pose.yaw);
-      // Seated knees facing straight toward viewer
-      drawSideLeg(ctx, 150, 118, 149, 132, 149, 160, 0, -1, 0.92, true);
-      drawSideLeg(ctx, 170, 118, 171, 132, 171, 160, 0, 1, 0.92, true);
-
-      drawJointFocusGlow(ctx, chestX, 92, t, 14);
-      drawMaleHeadFront(ctx, chestX, chestY - 3, chestX + pose.yaw * 5, chestY - 21, pose.yaw * 0.95, 0, 0.98);
-      // Arms crossed over chest rotating with shoulders
-      const shift = pose.yaw * 10;
-      drawSideArm(ctx, chestX - 20 + shift * 0.5, chestY + 3, chestX - 10 + shift, chestY + 20, chestX + 12 + shift, chestY + 14, 0.92, true);
-      drawSideArm(ctx, chestX + 20 + shift * 0.5, chestY + 3, chestX + 10 + shift, chestY + 20, chestX - 12 + shift, chestY + 14, 0.92, true);
-      drawPhaseCueBadge(ctx, cue);
+      s.rig.spine.rotation.y = deg(p.twist * 0.45);
+      s.rig.chest.rotation.y = deg(p.twist * 0.55);
+      s.rig.head.rotation.y = deg(p.twist * 0.35);
+      return { cam: [1.18, 1.16, 2.25], target: [0, 0.68, 0], matRotY: 0, cue };
     },
 
-    // 11. Lateral Ribcage & QL Side Arc
-    'sp-lateral-arc': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 4.6, [
-        { at: 0.0, pose: { bend: 0, armU: 165, armF: 170 }, cue: 'Stand tall · Reach arm overhead' },
-        { at: 0.4, pose: { bend: 14, armU: 138, armF: 112 }, cue: 'Arc up-and-over · Open side ribs' },
-        { at: 0.78, pose: { bend: 14, armU: 138, armF: 112 }, cue: 'Breathe deep into open ribcage' },
-        { at: 1.0, pose: { bend: 0, armU: 165, armF: 170 }, cue: 'Return tall' }
+    // 11. Lateral Ribcage & QL Side Arc (Seated Cross-Legged on Blue Mat!)
+    'sp-lateral-arc': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 4.6, [
+        { at: 0.0, p: { arc: 0, armZ: 145 }, cue: 'Sit anchored · Reach arm overhead' },
+        { at: 0.4, p: { arc: 26, armZ: 168 }, cue: 'Arc up-and-over · Open side ribs' },
+        { at: 0.78, p: { arc: 26, armZ: 168 }, cue: 'Breathe deep into open ribcage' },
+        { at: 1.0, p: { arc: 0, armZ: 145 }, cue: 'Return tall' }
       ]);
-      renderFullFrontMale(ctx, {
-        sideBendX: pose.bend,
-        headTilt: pose.bend * 1.1,
-        rUpperArmDeg: -pose.armU,
-        rForearmDeg: pose.bend > 4 ? 135 : -pose.armF,
-        lUpperArmDeg: 22,
-        lForearmDeg: -26
-      });
-      drawJointFocusGlow(ctx, 146, 82, t, 14);
-      drawPhaseCueBadge(ctx, cue);
+      applySeatedCrossLeggedBase(s.rig);
+      s.rig.spine.rotation.z = deg(p.arc * 0.45);
+      s.rig.chest.rotation.z = deg(p.arc * 0.55);
+      s.rig.head.rotation.z = deg(p.arc * 0.35);
+      // Left arm arcing overhead toward right; right hand supporting on mat
+      s.rig.lArm.rotation.set(deg(-10), 0, deg(p.armZ));
+      s.rig.lForearm.rotation.set(0, 0, deg(22));
+      s.rig.rArm.rotation.set(deg(-8), 0, deg(-32));
+      s.rig.rForearm.rotation.set(deg(-12), 0, 0);
+      return { cam: [0.95, 0.98, 2.18], target: [0, 0.52, 0], matRotY: deg(-22), cue };
     },
 
-    // 12. Half-Kneeling Posterior Tilt Hip Flexor (Side Male Lunge)
-    'hp-flexor-tilt': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 4.8, [
-        { at: 0.0, pose: { shift: 0, armDeg: 25 }, cue: '1. Tuck tailbone · Squeeze back glute' },
-        { at: 0.38, pose: { shift: 15, armDeg: 168 }, cue: '2. Glide forward 5 cm · Reach tall' },
-        { at: 0.78, pose: { shift: 15, armDeg: 168 }, cue: '3. Hold 30s · Feel front of hip' },
-        { at: 1.0, pose: { shift: 0, armDeg: 25 }, cue: '4. Ease back with control' }
+    // 12. Half-Kneeling Posterior Tilt Hip Flexor (On Sky-Blue Yoga Mat)
+    'hp-flexor-tilt': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 4.8, [
+        { at: 0.0, p: { glideZ: -0.06, armRx: -35, fKnee: 88, bHip: 6 }, cue: '1. Tuck tailbone · Squeeze back glute' },
+        { at: 0.38, p: { glideZ: 0.09, armRx: -168, fKnee: 102, bHip: 22 }, cue: '2. Glide forward · Reach arm tall' },
+        { at: 0.78, p: { glideZ: 0.09, armRx: -168, fKnee: 102, bHip: 22 }, cue: '3. Hold 30s · Open front of hip' },
+        { at: 1.0, p: { glideZ: -0.06, armRx: -35, fKnee: 88, bHip: 6 }, cue: '4. Ease back smoothly' }
       ]);
-      drawStudioFloor(ctx, 164);
-      const hipX = 142 + pose.shift, hipY = 114;
-      const shX = hipX - 2, shY = 72;
-
-      // Front lunging leg (far)
-      drawSideLeg(ctx, hipX, hipY, 188, 116, 188, 158, 0, 1, 0.94, false);
-      drawSideTorso(ctx, hipX, hipY, shX, shY, 0, 0.94, 1);
-      drawMaleHeadSide(ctx, shX, shY - 4, shX + 3, shY - 19, -4, 1, 0.96);
-
-      // Back kneeling leg (near — target hip flexor!)
-      drawSideLeg(ctx, hipX, hipY, 134, 157, 98, 159, 85, -1, 0.95, true);
-      drawJointFocusGlow(ctx, hipX + 4, hipY + 3, t, 14);
-
-      const el = limbEnd(shX, shY + 2, 22, pose.armDeg);
-      const wr = limbEnd(el[0], el[1], 20, pose.armDeg + 6);
-      drawSideArm(ctx, shX, shY + 2, el[0], el[1], wr[0], wr[1], 0.94, true);
-      drawPhaseCueBadge(ctx, cue);
+      s.rig.pelvis.position.set(0, 0.52, p.glideZ);
+      // Front right leg lunged forward
+      s.rig.rHip.rotation.x = deg(-92);
+      s.rig.rKnee.rotation.x = deg(p.fKnee);
+      // Back left knee resting on blue mat
+      s.rig.lHip.rotation.x = deg(p.bHip);
+      s.rig.lKnee.rotation.x = deg(92 - p.bHip);
+      // Back-side left arm reaching tall overhead
+      s.rig.lArm.rotation.set(deg(p.armRx), 0, deg(8));
+      s.rig.rArm.rotation.set(deg(-35), 0, deg(-14));
+      s.rig.rForearm.rotation.x = deg(-45);
+      return { cam: [1.95, 1.05, 1.75], target: [0, 0.56, 0.05], matRotY: 0, cue };
     },
 
-    // 13. 90/90 Hip Internal & External Switches (Floor-Seated Male)
-    'hp-90-90': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 5.0, [
-        { at: 0.0, pose: { sweep: -1 }, cue: '90/90 Right · Spine tall' },
-        { at: 0.25, pose: { sweep: 0 }, cue: 'Lift knees wide through center' },
-        { at: 0.5, pose: { sweep: 1 }, cue: 'Lower smoothly to 90/90 Left' },
-        { at: 0.68, pose: { sweep: 1 }, cue: 'Pause 2s · Rotate from hip socket' },
-        { at: 1.0, pose: { sweep: -1 }, cue: 'Windshield-switch back right' }
+    // 13. 90/90 Hip Internal & External Switches (Floor-Seated on Blue Mat)
+    'hp-90-90': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 5.0, [
+        { at: 0.0, p: { roll: -44 }, cue: '90/90 Right · Keep chest tall' },
+        { at: 0.25, p: { roll: 0 }, cue: 'Open knees wide through center' },
+        { at: 0.5, p: { roll: 44 }, cue: 'Lower knees smoothly to 90/90 Left' },
+        { at: 0.7, p: { roll: 44 }, cue: 'Pause 2s · Rotate inside hip capsule' },
+        { at: 1.0, p: { roll: -44 }, cue: 'Switch smoothly across' }
       ]);
-      drawStudioFloor(ctx, 160);
-      const hipX = 160, hipY = 142, chestX = 160, chestY = 102;
-      // Support arms propped lightly behind hips
-      drawSideArm(ctx, chestX - 20, chestY + 4, 128, 132, 120, 156, 0.9, false);
-      drawSideArm(ctx, chestX + 20, chestY + 4, 192, 132, 200, 156, 0.9, false);
-
-      drawFrontTorso(ctx, hipX, hipY, chestX, chestY, 0.94, pose.sweep * 0.25);
-      drawMaleHeadFront(ctx, chestX, chestY - 3, chestX, chestY - 21, pose.sweep * 0.25, 0, 0.96);
-
-      // Windshield knees sweeping left & right
-      const sw = pose.sweep * 24;
-      drawSideLeg(ctx, hipX - 10, hipY + 4, 134 + sw, 128 + Math.abs(sw) * 0.45, 138 + sw * 0.5, 154, 0, -1, 0.9, true);
-      drawSideLeg(ctx, hipX + 10, hipY + 4, 186 + sw, 128 + Math.abs(sw) * 0.45, 182 + sw * 0.5, 154, 0, 1, 0.9, true);
-      drawJointFocusGlow(ctx, hipX - 11, hipY + 4, t, 11);
-      drawJointFocusGlow(ctx, hipX + 11, hipY + 4, t, 11);
-      drawPhaseCueBadge(ctx, cue);
+      s.rig.pelvis.position.set(0, 0.14, -0.10);
+      s.rig.pelvis.rotation.x = deg(-8);
+      // Hands propped lightly behind hips on mat
+      s.rig.lArm.rotation.set(deg(24), 0, deg(18));
+      s.rig.lForearm.rotation.x = deg(-8);
+      s.rig.rArm.rotation.set(deg(24), 0, deg(-18));
+      s.rig.rForearm.rotation.x = deg(-8);
+      // Bent knees windshield-wipering left and right
+      s.rig.lHip.rotation.set(deg(-75), deg(p.roll * 0.7), deg(26 + p.roll * 0.5));
+      s.rig.lKnee.rotation.x = deg(92);
+      s.rig.rHip.rotation.set(deg(-75), deg(p.roll * 0.7), deg(-26 + p.roll * 0.5));
+      s.rig.rKnee.rotation.x = deg(92);
+      return { cam: [0.95, 1.05, 2.25], target: [0, 0.36, 0.04], matRotY: deg(-18), cue };
     },
 
-    // 14. Seated Figure-4 Glute & Piriformis (Chair-Seated Male)
-    'hp-figure-four': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 4.6, [
-        { at: 0.0, pose: { hinge: 0 }, cue: 'Cross ankle over opposite knee' },
-        { at: 0.38, pose: { hinge: 22 }, cue: 'Hinge flat back forward from hips' },
-        { at: 0.8, pose: { hinge: 22 }, cue: 'Hold 30s · Deep outer-hip release' },
-        { at: 1.0, pose: { hinge: 0 }, cue: 'Sit back up tall' }
+    // 14. Seated Figure-4 Glute & Piriformis (On Studio Bench)
+    'hp-figure-four': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 4.6, [
+        { at: 0.0, p: { hinge: 2 }, cue: 'Cross ankle over opposite knee' },
+        { at: 0.38, p: { hinge: 26 }, cue: 'Hinge flat back forward from hips' },
+        { at: 0.8, p: { hinge: 26 }, cue: 'Hold 30s · Deep outer-hip release' },
+        { at: 1.0, p: { hinge: 2 }, cue: 'Return upright' }
       ]);
-      drawStudioFloor(ctx, 166);
-      drawChairSide(ctx, 138, 124);
-
-      const hipX = 140, hipY = 114;
-      const sh = limbEnd(hipX, hipY, 42, 180 - pose.hinge);
-      // Planted supporting leg
-      drawSideLeg(ctx, hipX, hipY, 178, 118, 180, 160, 0, 1, 0.94, false);
-      drawSideTorso(ctx, hipX, hipY, sh[0], sh[1], 0, 0.94, 1);
-      drawMaleHeadSide(ctx, sh[0], sh[1] - 3, sh[0] + 6, sh[1] - 18, pose.hinge * 0.5, 1, 0.96);
-
-      // Crossed Figure-4 leg resting ankle on opposite knee
-      drawSideLeg(ctx, hipX, hipY, 162, 102, 175, 114, -20, 1, 0.94, true);
-      drawJointFocusGlow(ctx, hipX + 2, hipY + 2, t, 14);
-      drawSideArm(ctx, sh[0], sh[1] + 4, sh[0] + 10, sh[1] + 24, 166, 108, 0.92, true);
-      drawPhaseCueBadge(ctx, cue);
+      s.props.chair.visible = true;
+      applyChairSeatedBase(s.rig);
+      // Left ankle crossed horizontally over right knee (Figure-4!)
+      s.rig.lHip.rotation.set(deg(-84), deg(-32), deg(46));
+      s.rig.lKnee.rotation.x = deg(96);
+      s.rig.spine.rotation.x = deg(p.hinge * 0.55);
+      s.rig.chest.rotation.x = deg(p.hinge * 0.45);
+      s.rig.head.rotation.x = deg(-p.hinge * 0.35);
+      return { cam: [1.28, 1.12, 2.18], target: [0, 0.58, 0.04], matRotY: 0, cue };
     },
 
     // 15. Wall-Supported Standing Hip CARs
-    'hp-standing-cars': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 4.8, [
-        { at: 0.0, pose: { thigh: 4, shin: 2 }, cue: 'Hold wall lightly · Stand tall' },
-        { at: 0.28, pose: { thigh: 78, shin: 12 }, cue: '1. Lift knee up to hip height' },
-        { at: 0.56, pose: { thigh: 45, shin: -18 }, cue: '2. Open knee out & sweep back' },
-        { at: 0.82, pose: { thigh: -28, shin: -52 }, cue: '3. Extend hip behind · Core tight' },
-        { at: 1.0, pose: { thigh: 4, shin: 2 }, cue: '4. Return knee-to-knee' }
+    'hp-standing-cars': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 4.8, [
+        { at: 0.0, p: { hx: 0, hz: 2, kx: 4 }, cue: 'Hold wall lightly · Stand tall' },
+        { at: 0.28, p: { hx: -84, hz: 6, kx: 88 }, cue: '1. Lift knee up to hip height' },
+        { at: 0.56, p: { hx: -48, hz: 48, kx: 85 }, cue: '2. Open knee out laterally' },
+        { at: 0.82, p: { hx: 22, hz: 16, kx: 68 }, cue: '3. Sweep back into hip extension' },
+        { at: 1.0, p: { hx: 0, hz: 2, kx: 4 }, cue: '4. Return knee-to-knee' }
       ]);
-      drawStudioFloor(ctx, 166);
-      drawWallSide(ctx, 212);
-
-      const hipX = 152, hipY = 100, shX = 152, shY = 58;
-      // Standing support leg
-      drawSideLeg(ctx, hipX - 2, hipY, 152, 132, 150, 160, 0, 1, 0.95, false);
-      drawSideTorso(ctx, hipX, hipY, shX, shY, 0, 0.95, 1);
-      drawMaleHeadSide(ctx, shX, shY - 4, shX + 3, shY - 19, 0, 1, 0.96);
-      // Hand resting lightly on wall
-      drawSideArm(ctx, shX, shY + 3, 182, 72, 210, 68, 0.92, false);
-
-      // Active working leg
-      const kn = limbEnd(hipX, hipY, 30, pose.thigh);
-      const ak = limbEnd(kn[0], kn[1], 28, pose.shin);
-      drawSideLeg(ctx, hipX, hipY, kn[0], kn[1], ak[0], ak[1], 0, 1, 0.96, true);
-      drawJointFocusGlow(ctx, hipX, hipY, t, 14);
-      drawPhaseCueBadge(ctx, cue);
+      s.props.wall.visible = true;
+      s.props.wall.rotation.y = Math.PI / 2;
+      s.props.wall.position.set(-0.52, 0, 0);
+      s.rig.rArm.rotation.set(deg(-12), 0, deg(-62));
+      s.rig.rForearm.rotation.z = deg(-12);
+      s.rig.lHip.rotation.set(deg(p.hx), 0, deg(p.hz));
+      s.rig.lKnee.rotation.x = deg(p.kx);
+      return { cam: [1.35, 1.24, 2.55], target: [0, 0.88, 0], matRotY: 0, cue };
     },
 
-    // 16. Seated Terminal Knee Extension & VMO Hold (Chair-Seated Male)
-    'kn-terminal-ext': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 4.6, [
-        { at: 0.0, pose: { shinDeg: 4, footDeg: 0 }, cue: 'Sit tall · Feet hip-width apart' },
-        { at: 0.32, pose: { shinDeg: 86, footDeg: -16 }, cue: 'Extend knee straight · Pull toes up' },
-        { at: 0.72, pose: { shinDeg: 86, footDeg: -16 }, cue: 'Squeeze quad above knee (4s)' },
-        { at: 1.0, pose: { shinDeg: 4, footDeg: 0 }, cue: 'Lower over 3 controlled seconds' }
+    // 16. Seated Terminal Knee Extension & VMO Hold
+    'kn-terminal-ext': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 4.6, [
+        { at: 0.0, p: { kx: 86, ax: 0 }, cue: 'Sit tall · Thighs supported' },
+        { at: 0.32, p: { kx: 4, ax: -18 }, cue: 'Extend knee straight · Pull toes up' },
+        { at: 0.74, p: { kx: 4, ax: -18 }, cue: 'Squeeze quad above kneecap (4s)' },
+        { at: 1.0, p: { kx: 86, ax: 0 }, cue: 'Lower over 3 controlled seconds' }
       ]);
-      drawStudioFloor(ctx, 166);
-      drawChairSide(ctx, 128, 124);
-
-      const hipX = 130, hipY = 114, shX = 128, shY = 72;
-      drawSideLeg(ctx, hipX, hipY, 166, 117, 168, 160, 0, 1, 0.94, false);
-      drawSideTorso(ctx, hipX, hipY, shX, shY, 0, 0.94, 1);
-      drawMaleHeadSide(ctx, shX, shY - 4, shX + 4, shY - 19, 0, 1, 0.96);
-
-      const kneeX = 168, kneeY = 116;
-      const ak = limbEnd(kneeX, kneeY, 32, pose.shinDeg);
-      drawSideLeg(ctx, hipX, hipY, kneeX, kneeY, ak[0], ak[1], pose.footDeg - pose.shinDeg * 0.85, 1, 0.96, true);
-      drawJointFocusGlow(ctx, kneeX, kneeY, t, 13);
-      drawSideArm(ctx, shX, shY + 4, 126, 98, 144, 112, 0.92, true);
-      drawPhaseCueBadge(ctx, cue);
+      s.props.chair.visible = true;
+      applyChairSeatedBase(s.rig);
+      s.rig.lKnee.rotation.x = deg(p.kx);
+      s.rig.lAnkle.rotation.x = deg(p.ax);
+      return { cam: [1.58, 1.04, 2.08], target: [0, 0.52, 0.08], matRotY: 0, cue };
     },
 
-    // 17. Active Supine Hamstring & Sciatic Glide (Supine Male on Mat)
-    'kn-hamstring-glide': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 4.4, [
-        { at: 0.0, pose: { shinDeg: 100 }, cue: 'Hold behind vertical thigh at 90°' },
-        { at: 0.4, pose: { shinDeg: 174 }, cue: 'Extend heel smoothly toward ceiling' },
-        { at: 0.72, pose: { shinDeg: 174 }, cue: 'Pause 2s · Back stays flat on mat' },
-        { at: 1.0, pose: { shinDeg: 100 }, cue: 'Bend knee smoothly down' }
+    // 17. Active Supine Hamstring & Sciatic Glide (Supine on Blue Yoga Mat)
+    'kn-hamstring-glide': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 4.4, [
+        { at: 0.0, p: { kx: 88, ax: 0 }, cue: 'Clasp behind vertical thigh at 90°' },
+        { at: 0.4, p: { kx: 8, ax: -14 }, cue: 'Extend heel smoothly toward ceiling' },
+        { at: 0.74, p: { kx: 8, ax: -14 }, cue: 'Pause 2s · Lower back flat on mat' },
+        { at: 1.0, p: { kx: 88, ax: 0 }, cue: 'Bend knee smoothly down' }
       ]);
-      drawStudioFloor(ctx, 154);
-      const hipX = 152, hipY = 142, shX = 104, shY = 142;
-      // Resting bottom leg on mat
-      drawSideLeg(ctx, hipX, hipY, 192, 144, 226, 147, -75, 1, 0.92, false);
-      drawSideTorso(ctx, hipX, hipY, shX, shY, 0, 0.92, -1);
-      drawMaleHeadSide(ctx, shX - 4, shY, 82, 139, -86, 1, 0.94);
-
-      const kneeX = 150, kneeY = 104;
-      const ak = limbEnd(kneeX, kneeY, 32, pose.shinDeg);
-      drawSideLeg(ctx, hipX, hipY, kneeX, kneeY, ak[0], ak[1], 180 - pose.shinDeg, 1, 0.94, true);
-      drawJointFocusGlow(ctx, kneeX, kneeY, t, 13);
-      // Hands clasping behind thigh
-      drawSideArm(ctx, shX + 4, shY - 2, 126, 132, 148, 114, 0.92, true);
-      drawPhaseCueBadge(ctx, cue);
+      s.rig.pelvis.position.set(0, 0.13, 0.08);
+      s.rig.pelvis.rotation.x = deg(-88);
+      // Right leg resting flat on blue mat; Left thigh vertical at 90° relative to supine torso
+      s.rig.rHip.rotation.x = deg(-4);
+      s.rig.rKnee.rotation.x = deg(8);
+      s.rig.lHip.rotation.x = deg(-88);
+      s.rig.lKnee.rotation.x = deg(p.kx);
+      s.rig.lAnkle.rotation.x = deg(p.ax);
+      // Arms reaching to hold behind left thigh
+      s.rig.lArm.rotation.set(deg(-62), 0, deg(-8));
+      s.rig.lForearm.rotation.x = deg(-32);
+      s.rig.rArm.rotation.set(deg(-62), 0, deg(14));
+      s.rig.rForearm.rotation.x = deg(-32);
+      return { cam: [1.95, 0.92, 1.35], target: [0, 0.32, -0.05], matRotY: 0, cue };
     },
 
     // 18. Countertop-Supported Deep Squat Pry
-    'kn-supported-squat': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 4.8, [
-        { at: 0.0, pose: { drop: 0, kneeFwd: 2 }, cue: 'Hold sturdy counter · Heels flat' },
-        { at: 0.4, pose: { drop: 32, kneeFwd: -18 }, cue: 'Sit hips smoothly down & back' },
-        { at: 0.75, pose: { drop: 32, kneeFwd: -18 }, cue: 'Unloaded gentle hold · Tall chest' },
-        { at: 1.0, pose: { drop: 0, kneeFwd: 2 }, cue: 'Drive through heels to stand' }
+    'kn-supported-squat': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 4.8, [
+        { at: 0.0, p: { py: 0.94, pz: -0.08, hRx: -6, kRx: 8, aRx: -4, armRx: -58 }, cue: 'Hold sturdy barre · Heels flat' },
+        { at: 0.4, p: { py: 0.54, pz: -0.22, hRx: -98, kRx: 108, aRx: -22, armRx: -86 }, cue: 'Sit hips smoothly down & back' },
+        { at: 0.76, p: { py: 0.54, pz: -0.22, hRx: -98, kRx: 108, aRx: -22, armRx: -86 }, cue: 'Unloaded gentle hold · Tall chest' },
+        { at: 1.0, p: { py: 0.94, pz: -0.08, hRx: -6, kRx: 8, aRx: -4, armRx: -58 }, cue: 'Drive through heels to stand' }
       ]);
-      drawStudioFloor(ctx, 166);
-      drawCounterSide(ctx, 110, 98);
-
-      const hipX = 178 + pose.drop * 0.35;
-      const hipY = 100 + pose.drop;
-      const shX = hipX - 6;
-      const shY = 58 + pose.drop * 0.88;
-      const kneeX = 166 + pose.kneeFwd * 0.4;
-      const kneeY = 132 + pose.drop * 0.15;
-
-      drawSideLeg(ctx, hipX - 2, hipY, kneeX - 2, kneeY, 166, 160, 0, -1, 0.94, false);
-      drawSideTorso(ctx, hipX, hipY, shX, shY, 0, 0.94, -1);
-      drawMaleHeadSide(ctx, shX, shY - 4, shX - 3, shY - 19, 0, -1, 0.96);
-      drawSideLeg(ctx, hipX, hipY, kneeX, kneeY, 168, 160, 0, -1, 0.96, true);
-
-      drawJointFocusGlow(ctx, kneeX, kneeY, t, 12);
-      drawJointFocusGlow(ctx, hipX, hipY, t, 12);
-      // Both arms holding countertop
-      drawSideArm(ctx, shX, shY + 3, 146, shY + 14, 116, 97, 0.94, true);
-      drawPhaseCueBadge(ctx, cue);
+      s.props.counter.visible = true;
+      s.rig.pelvis.position.set(0, p.py, p.pz);
+      s.rig.spine.rotation.x = deg(10);
+      s.rig.lHip.rotation.set(deg(p.hRx), deg(-12), deg(12));
+      s.rig.lKnee.rotation.x = deg(p.kRx);
+      s.rig.lAnkle.rotation.x = deg(p.aRx);
+      s.rig.rHip.rotation.set(deg(p.hRx), deg(12), deg(-12));
+      s.rig.rKnee.rotation.x = deg(p.kRx);
+      s.rig.rAnkle.rotation.x = deg(p.aRx);
+      s.rig.lArm.rotation.set(deg(p.armRx), 0, deg(4));
+      s.rig.rArm.rotation.set(deg(p.armRx), 0, deg(-4));
+      return { cam: [1.95, 1.12, 1.85], target: [0, 0.68, 0.08], matRotY: 0, cue };
     },
 
     // 19. Knee-to-Wall Ankle Dorsiflexion Mobilization
-    'ak-knee-wall': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 4.2, [
-        { at: 0.0, pose: { glide: 0 }, cue: 'Toes ~1 fist from wall · Heel flat' },
-        { at: 0.42, pose: { glide: 20 }, cue: 'Glide knee forward to kiss wall' },
-        { at: 0.72, pose: { glide: 20 }, cue: 'Pause 2s · Keep heel glued down!' },
-        { at: 1.0, pose: { glide: 0 }, cue: 'Glide smoothly back' }
+    'ak-knee-wall': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 4.2, [
+        { at: 0.0, p: { pz: -0.08, py: 0.90, fHip: -32, fKnee: 36, fAnk: -6 }, cue: 'Toes ~1 fist from wall · Heel flat' },
+        { at: 0.42, p: { pz: 0.07, py: 0.84, fHip: -48, fKnee: 68, fAnk: -26 }, cue: 'Glide knee forward to touch wall' },
+        { at: 0.74, p: { pz: 0.07, py: 0.84, fHip: -48, fKnee: 68, fAnk: -26 }, cue: 'Pause 2s · Heel stays glued flat!' },
+        { at: 1.0, p: { pz: -0.08, py: 0.90, fHip: -32, fKnee: 36, fAnk: -6 }, cue: 'Glide smoothly back' }
       ]);
-      drawStudioFloor(ctx, 166);
-      drawWallSide(ctx, 214);
-
-      const hipX = 152 + pose.glide * 0.65, hipY = 102;
-      const shX = hipX + 2, shY = 60;
-      const frontAnkleX = 186, frontAnkleY = 160;
-      const frontKneeX = 189 + pose.glide, frontKneeY = 131;
-
-      // Back split-stance leg
-      drawSideLeg(ctx, hipX - 3, hipY, 134 + pose.glide * 0.3, 134, 114, 160, 0, 1, 0.94, false);
-      drawSideTorso(ctx, hipX, hipY, shX, shY, 0, 0.94, 1);
-      drawMaleHeadSide(ctx, shX, shY - 4, shX + 3, shY - 19, 4, 1, 0.96);
-
-      // Front working ankle & knee gliding to wall
-      drawSideLeg(ctx, hipX, hipY, frontKneeX, frontKneeY, frontAnkleX, frontAnkleY, 0, 1, 0.96, true);
-      drawJointFocusGlow(ctx, frontAnkleX, frontAnkleY - 2, t, 14);
-      drawSideArm(ctx, shX, shY + 3, 184, 78, 212, 74, 0.92, true);
-      drawPhaseCueBadge(ctx, cue);
+      s.props.wall.visible = true;
+      s.props.wall.rotation.y = 0;
+      s.props.wall.position.set(0, 0, 0.46);
+      s.rig.pelvis.position.set(0, p.py, p.pz);
+      // Front left leg gliding knee over toes toward wall
+      s.rig.lHip.rotation.x = deg(p.fHip);
+      s.rig.lKnee.rotation.x = deg(p.fKnee);
+      s.rig.lAnkle.rotation.x = deg(p.fAnk);
+      // Back right leg split stance
+      s.rig.rHip.rotation.x = deg(22);
+      s.rig.rKnee.rotation.x = deg(14);
+      s.rig.rAnkle.rotation.x = deg(-28);
+      // Hands resting lightly on wall
+      s.rig.lArm.rotation.x = deg(-68);
+      s.rig.rArm.rotation.x = deg(-68);
+      return { cam: [1.95, 1.08, 1.65], target: [0, 0.66, 0.14], matRotY: 0, cue };
     },
 
-    // 20. Ankle Circles, Calf Pumps & Toe Yoga (Zoomed Seated Lower Leg & Foot)
-    'ak-circles-toe-yoga': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 4.0, [
-        { at: 0.0, pose: { fDeg: -26, sw: 0 }, cue: '1. Pull toes up toward shin' },
-        { at: 0.25, pose: { fDeg: 0, sw: 6 }, cue: '2. Sweep big toe wide outward' },
-        { at: 0.5, pose: { fDeg: 32, sw: 0 }, cue: '3. Point foot · Calf pump' },
-        { at: 0.75, pose: { fDeg: 0, sw: -6 }, cue: '4. Sweep inward · Full circle' },
-        { at: 1.0, pose: { fDeg: -26, sw: 0 }, cue: 'Smooth 360° ankle rotation' }
+    // 20. Ankle Circles, Calf Pumps & Toe Yoga (Chair-Seated)
+    'ak-circles-toe-yoga': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 4.0, [
+        { at: 0.0, p: { ax: -26, az: 0 }, cue: '1. Pull toes up toward shin' },
+        { at: 0.25, p: { ax: 0, az: 24 }, cue: '2. Sweep foot wide outward' },
+        { at: 0.5, p: { ax: 30, az: 0 }, cue: '3. Point toes · Calf pump' },
+        { at: 0.75, p: { ax: 0, az: -24 }, cue: '4. Sweep inward · Full circle' },
+        { at: 1.0, p: { ax: -26, az: 0 }, cue: 'Smooth 360° ankle circle' }
       ]);
-      drawStudioFloor(ctx, 166);
-      drawChairSide(ctx, 114, 122);
-      const hipX = 116, hipY = 112, shX = 114, shY = 68;
-      drawSideLeg(ctx, hipX, hipY, 152, 116, 154, 160, 0, 1, 0.95, false);
-      drawSideTorso(ctx, hipX, hipY, shX, shY, 0, 0.95, 1);
-      drawMaleHeadSide(ctx, shX, shY - 4, shX + 4, shY - 19, 8, 1, 0.96);
-
-      // Lifted leg drawing smooth ankle circles
-      const akX = 186, akY = 136 + pose.sw * 0.4;
-      drawSideLeg(ctx, hipX, hipY, 156, 112, akX, akY, pose.fDeg, 1, 1.02, true);
-      drawJointFocusGlow(ctx, akX, akY, t, 15);
-
-      ctx.beginPath();
-      ctx.arc(akX + 12, akY + 2, 18, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(200, 90, 50, 0.35)';
-      ctx.setLineDash([3, 3]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      drawSideArm(ctx, shX, shY + 4, 120, 96, 140, 108, 0.94, true);
-      drawPhaseCueBadge(ctx, cue);
+      s.props.chair.visible = true;
+      applyChairSeatedBase(s.rig);
+      s.rig.lHip.rotation.x = deg(-96);
+      s.rig.lKnee.rotation.x = deg(42);
+      s.rig.lAnkle.rotation.set(deg(p.ax), 0, deg(p.az));
+      return { cam: [1.45, 0.88, 1.92], target: [0.05, 0.42, 0.14], matRotY: 0, cue };
     },
 
     // 21. Single-Leg Balance & 3-Point Clock Tap
-    'ak-clock-reach': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 5.2, [
-        { at: 0.0, pose: { lThigh: 6, lShin: 4 }, cue: 'Root standing foot · Soft knee' },
-        { at: 0.25, pose: { lThigh: 24, lShin: 22 }, cue: 'Light tap forward (12 o’clock)' },
-        { at: 0.5, pose: { lThigh: 38, lShin: 38 }, cue: 'Light tap out to side (3 o’clock)' },
-        { at: 0.78, pose: { lThigh: -14, lShin: -22 }, cue: 'Reach lightly behind (6 o’clock)' },
-        { at: 1.0, pose: { lThigh: 6, lShin: 4 }, cue: 'Return steady to center' }
+    'ak-clock-reach': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 5.2, [
+        { at: 0.0, p: { hx: -8, hz: 4, kx: 16 }, cue: 'Balance steady on standing foot' },
+        { at: 0.25, p: { hx: -34, hz: 4, kx: 8 }, cue: 'Light tap forward (12 o’clock)' },
+        { at: 0.5, p: { hx: -4, hz: 34, kx: 6 }, cue: 'Light tap out to side (3 o’clock)' },
+        { at: 0.78, p: { hx: 26, hz: 6, kx: 12 }, cue: 'Light tap behind (6 o’clock)' },
+        { at: 1.0, p: { hx: -8, hz: 4, kx: 16 }, cue: 'Return controlled to center' }
       ]);
-      const j = renderFullFrontMale(ctx, {
-        rThighDeg: -2,
-        rShinDeg: 0,
-        lThighDeg: pose.lThigh,
-        lShinDeg: pose.lShin,
-        rUpperArmDeg: -32,
-        rForearmDeg: -24,
-        lUpperArmDeg: 32,
-        lForearmDeg: 24
-      });
-      drawJointFocusGlow(ctx, 151, 160, t, 13);
-      drawPhaseCueBadge(ctx, cue);
+      s.rig.rKnee.rotation.x = deg(8);
+      s.rig.lHip.rotation.set(deg(p.hx), 0, deg(p.hz));
+      s.rig.lKnee.rotation.x = deg(p.kx);
+      s.rig.lArm.rotation.z = deg(28);
+      s.rig.rArm.rotation.z = deg(-28);
+      return { cam: [1.18, 1.24, 2.58], target: [0, 0.86, 0], matRotY: deg(-16), cue };
     },
 
     // ---- WARM-UPS ----
-    'wu-neck-scapula': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 3.2, [
-        { at: 0.0, pose: { drop: 2, tilt: -5 }, cue: 'Inhale: Roll shoulders forward & up' },
-        { at: 0.5, pose: { drop: -7, tilt: 5 }, cue: 'Exhale: Roll back & melt down' },
-        { at: 1.0, pose: { drop: 2, tilt: -5 }, cue: 'Smooth gentle joint warm-up' }
+    'wu-neck-scapula': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 3.2, [
+        { at: 0.0, p: { shRx: -18, shRz: 22, hd: -8 }, cue: 'Inhale: Roll shoulders forward & up' },
+        { at: 0.5, p: { shRx: 14, shRz: 14, hd: 8 }, cue: 'Exhale: Roll shoulders back & down' },
+        { at: 1.0, p: { shRx: -18, shRz: 22, hd: -8 }, cue: 'Smooth cervical & scapular warm-up' }
       ]);
-      drawJointFocusGlow(ctx, 126, 108, t, 14);
-      drawJointFocusGlow(ctx, 194, 108, t, 14);
-      renderFrontPortraitMale(ctx, { shDrop: pose.drop, tiltDeg: pose.tilt });
-      drawPhaseCueBadge(ctx, cue);
+      applySeatedCrossLeggedBase(s.rig);
+      s.rig.lArm.rotation.set(deg(p.shRx - 16), 0, deg(p.shRz));
+      s.rig.rArm.rotation.set(deg(p.shRx - 16), 0, deg(-p.shRz));
+      s.rig.head.rotation.x = deg(p.hd);
+      return { cam: [0.92, 0.94, 2.05], target: [0, 0.46, 0], matRotY: deg(-24), cue };
     },
 
-    'wu-thoracic-wave': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 3.4, [
-        { at: 0.0, pose: { yaw: -0.85, rA: 42, lA: -55 }, cue: 'Sway ribcage & swing arms right' },
-        { at: 0.5, pose: { yaw: 0.85, rA: 55, lA: -42 }, cue: 'Sway ribcage & swing arms left' },
-        { at: 1.0, pose: { yaw: -0.85, rA: 42, lA: -55 }, cue: 'Rhythmic warm-up · Easy breath' }
+    'wu-thoracic-wave': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 3.4, [
+        { at: 0.0, p: { yaw: -38, lA: -48, rA: 24 }, cue: 'Sway ribcage & swing arms right' },
+        { at: 0.5, p: { yaw: 38, lA: 24, rA: -48 }, cue: 'Sway ribcage & swing arms left' },
+        { at: 1.0, p: { yaw: -38, lA: -48, rA: 24 }, cue: 'Rhythmic warm-up · Easy breath' }
       ]);
-      renderFullFrontMale(ctx, {
-        torsoYaw: pose.yaw,
-        headYaw: pose.yaw * 0.7,
-        rThighDeg: -9,
-        lThighDeg: 9,
-        rUpperArmDeg: pose.rA,
-        rForearmDeg: pose.rA + 25,
-        lUpperArmDeg: pose.lA,
-        lForearmDeg: pose.lA - 25
-      });
-      drawJointFocusGlow(ctx, 160, 82, t, 15);
-      drawPhaseCueBadge(ctx, cue);
+      s.rig.lHip.rotation.z = deg(7);
+      s.rig.rHip.rotation.z = deg(-7);
+      s.rig.spine.rotation.y = deg(p.yaw * 0.45);
+      s.rig.chest.rotation.y = deg(p.yaw * 0.55);
+      s.rig.head.rotation.y = deg(p.yaw * 0.35);
+      s.rig.lArm.rotation.set(deg(p.lA), deg(-22), deg(18));
+      s.rig.lForearm.rotation.x = deg(-36);
+      s.rig.rArm.rotation.set(deg(p.rA), deg(22), deg(-18));
+      s.rig.rForearm.rotation.x = deg(-36);
+      return { cam: [1.18, 1.26, 2.58], target: [0, 0.92, 0], matRotY: deg(-18), cue };
     },
 
-    'wu-hip-march': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 2.8, [
-        { at: 0.0, pose: { th1: 72, sh1: 4, th2: -4, sh2: -2, arm: -42 }, cue: 'March right knee tall · Upright chest' },
-        { at: 0.5, pose: { th1: -4, sh1: -2, th2: 72, sh2: 4, arm: 45 }, cue: 'Switch smoothly · March left knee' },
-        { at: 1.0, pose: { th1: 72, sh1: 4, th2: -4, sh2: -2, arm: -42 }, cue: 'Steady hip synovial warm-up' }
+    'wu-hip-march': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 2.8, [
+        { at: 0.0, p: { lH: -78, lK: 88, rH: 4, rK: 4, lA: 24, rA: -46 }, cue: 'March left knee tall · Upright chest' },
+        { at: 0.5, p: { lH: 4, lK: 4, rH: -78, rK: 88, lA: -46, rA: 24 }, cue: 'Switch smoothly · March right knee' },
+        { at: 1.0, p: { lH: -78, lK: 88, rH: 4, rK: 4, lA: 24, rA: -46 }, cue: 'Steady hip synovial warm-up' }
       ]);
-      drawStudioFloor(ctx, 166);
-      const hipX = 156, hipY = 100, shX = 156, shY = 58;
-      const kFar = limbEnd(hipX, hipY, 30, pose.th2);
-      const aFar = limbEnd(kFar[0], kFar[1], 29, pose.sh2);
-      drawSideLeg(ctx, hipX, hipY, kFar[0], kFar[1], aFar[0], aFar[1], 0, 1, 0.95, false);
-
-      drawSideTorso(ctx, hipX, hipY, shX, shY, 0, 0.95, 1);
-      drawMaleHeadSide(ctx, shX, shY - 4, shX + 3, shY - 19, 0, 1, 0.96);
-
-      const kNear = limbEnd(hipX, hipY, 30, pose.th1);
-      const aNear = limbEnd(kNear[0], kNear[1], 29, pose.sh1);
-      drawSideLeg(ctx, hipX, hipY, kNear[0], kNear[1], aNear[0], aNear[1], 0, 1, 0.96, true);
-      drawJointFocusGlow(ctx, hipX, hipY, t, 13);
-
-      const el = limbEnd(shX, shY + 3, 22, pose.arm);
-      const wr = limbEnd(el[0], el[1], 20, pose.arm + 35);
-      drawSideArm(ctx, shX, shY + 3, el[0], el[1], wr[0], wr[1], 0.94, true);
-      drawPhaseCueBadge(ctx, cue);
+      s.rig.lHip.rotation.x = deg(p.lH);
+      s.rig.lKnee.rotation.x = deg(p.lK);
+      s.rig.rHip.rotation.x = deg(p.rH);
+      s.rig.rKnee.rotation.x = deg(p.rK);
+      s.rig.lArm.rotation.x = deg(p.lA);
+      s.rig.lForearm.rotation.x = deg(-38);
+      s.rig.rArm.rotation.x = deg(p.rA);
+      s.rig.rForearm.rotation.x = deg(-38);
+      return { cam: [1.52, 1.24, 2.45], target: [0, 0.88, 0], matRotY: deg(-16), cue };
     },
 
-    'wu-ankle-calf-pump': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 3.2, [
-        { at: 0.0, pose: { liftY: -10, fDeg: 22 }, cue: 'Rise onto balls of feet · Calf pump' },
-        { at: 0.5, pose: { liftY: 0, fDeg: -15 }, cue: 'Rock onto heels · Lift toes slightly' },
-        { at: 1.0, pose: { liftY: -10, fDeg: 22 }, cue: 'Flush warm circulation through calves' }
+    'wu-ankle-calf-pump': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 3.2, [
+        { at: 0.0, p: { py: 0.99, ax: 24 }, cue: 'Rise onto balls of feet · Calf pump' },
+        { at: 0.5, p: { py: 0.93, ax: -14 }, cue: 'Rock onto heels · Lift toes gently' },
+        { at: 1.0, p: { py: 0.99, ax: 24 }, cue: 'Flush warm blood through calves' }
       ]);
-      drawStudioFloor(ctx, 166);
-      drawWallSide(ctx, 208);
-      const hipX = 152, hipY = 100 + pose.liftY, shX = 152, shY = 58 + pose.liftY;
-      drawSideLeg(ctx, hipX - 2, hipY, 152, 131 + pose.liftY, 152, 159 + pose.liftY * 0.5, pose.fDeg, 1, 0.95, false);
-      drawSideTorso(ctx, hipX, hipY, shX, shY, 0, 0.95, 1);
-      drawMaleHeadSide(ctx, shX, shY - 4, shX + 3, shY - 19, 0, 1, 0.96);
-      drawSideLeg(ctx, hipX, hipY, 154, 131 + pose.liftY, 154, 159 + pose.liftY * 0.5, pose.fDeg, 1, 0.96, true);
-      drawJointFocusGlow(ctx, 154, 154, t, 14);
-      drawSideArm(ctx, shX, shY + 3, 180, 74, 206, 70, 0.92, true);
-      drawPhaseCueBadge(ctx, cue);
+      s.rig.pelvis.position.y = p.py;
+      s.rig.lAnkle.rotation.x = deg(p.ax);
+      s.rig.rAnkle.rotation.x = deg(p.ax);
+      return { cam: [1.65, 1.18, 2.38], target: [0, 0.84, 0], matRotY: deg(-14), cue };
     },
 
     // ---- TEAR-DOWNS ----
-    'td-neck-shoulder-melt': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 6.0, [
-        { at: 0.0, pose: { drop: 4, halo: 34 }, cue: 'Exhale 6s: Let collarbones melt down' },
-        { at: 0.42, pose: { drop: -2, halo: 54 }, cue: 'Inhale 4s quietly into lower ribs' },
-        { at: 1.0, pose: { drop: 4, halo: 34 }, cue: 'Exhale 6s: Release all neck tension' }
+    'td-neck-shoulder-melt': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 6.0, [
+        { at: 0.0, p: { chRx: 4, shZ: 14 }, cue: 'Exhale 6s: Let shoulders melt down' },
+        { at: 0.42, p: { chRx: -4, shZ: 20 }, cue: 'Inhale 4s quietly into lower ribs' },
+        { at: 1.0, p: { chRx: 4, shZ: 14 }, cue: 'Exhale 6s: Release all neck tension' }
       ]);
-      ctx.beginPath();
-      ctx.arc(160, 118, pose.halo, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(31, 77, 61, 0.11)';
-      ctx.fill();
-      renderFrontPortraitMale(ctx, { shDrop: pose.drop });
-      drawPhaseCueBadge(ctx, cue);
+      applySeatedCrossLeggedBase(s.rig);
+      s.rig.chest.rotation.x = deg(p.chRx);
+      s.rig.lArm.rotation.z = deg(p.shZ);
+      s.rig.rArm.rotation.z = deg(-p.shZ);
+      return { cam: [0.92, 0.92, 2.05], target: [0, 0.45, 0], matRotY: deg(-24), cue };
     },
 
-    'td-counter-decompression': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 5.2, [
-        { at: 0.0, pose: { pullBack: 0 }, cue: 'Hands on counter · Walk feet back' },
-        { at: 0.5, pose: { pullBack: 10 }, cue: 'Draw hips gently back · Long spine' },
-        { at: 1.0, pose: { pullBack: 0 }, cue: 'Slow breaths into back of ribcage' }
+    'td-counter-decompression': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 5.2, [
+        { at: 0.0, p: { pz: -0.22, kRx: 14 }, cue: 'Hands on barre · Walk feet back' },
+        { at: 0.5, p: { pz: -0.32, kRx: 24 }, cue: 'Draw hips gently back · Long spine' },
+        { at: 1.0, p: { pz: -0.22, kRx: 14 }, cue: 'Slow breaths into back of ribcage' }
       ]);
-      drawStudioFloor(ctx, 166);
-      drawCounterSide(ctx, 98, 96);
-      const hipX = 186 + pose.pullBack, hipY = 100;
-      const shX = 142 + pose.pullBack * 0.4, shY = 96;
-
-      drawSideLeg(ctx, hipX - 2, hipY, 182 + pose.pullBack * 0.6, 132, 184, 160, 0, -1, 0.94, false);
-      drawSideTorso(ctx, hipX, hipY, shX, shY, -2, 0.94, -1);
-      drawMaleHeadSide(ctx, shX - 3, shY, shX - 17, shY + 2, -78, -1, 0.94);
-      drawSideLeg(ctx, hipX, hipY, 184 + pose.pullBack * 0.6, 132, 186, 160, 0, -1, 0.96, true);
-      drawJointFocusGlow(ctx, 164, 98, t, 15);
-      drawSideArm(ctx, shX, shY, 122, 96, 102, 95, 0.94, true);
-      drawPhaseCueBadge(ctx, cue);
+      s.props.counter.visible = true;
+      s.rig.pelvis.position.set(0, 0.86, p.pz);
+      s.rig.spine.rotation.x = deg(42);
+      s.rig.chest.rotation.x = deg(42);
+      s.rig.lHip.rotation.x = deg(-12);
+      s.rig.lKnee.rotation.x = deg(p.kRx);
+      s.rig.rHip.rotation.x = deg(-12);
+      s.rig.rKnee.rotation.x = deg(p.kRx);
+      s.rig.lArm.rotation.x = deg(-168);
+      s.rig.rArm.rotation.x = deg(-168);
+      return { cam: [1.98, 1.16, 1.75], target: [0, 0.72, 0.06], matRotY: 0, cue };
     },
 
-    'td-supine-knees-breath': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 5.2, [
-        { at: 0.0, pose: { hug: 0 }, cue: 'Supine on mat · Hold behind thighs' },
-        { at: 0.5, pose: { hug: 12 }, cue: 'Exhale: Hug knees gently toward chest' },
-        { at: 1.0, pose: { hug: 0 }, cue: 'Soften lower back & pelvis completely' }
+    'td-supine-knees-breath': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 5.2, [
+        { at: 0.0, p: { hRx: -98, kRx: 108 }, cue: 'Supine on mat · Hold behind thighs' },
+        { at: 0.5, p: { hRx: -116, kRx: 122 }, cue: 'Exhale: Hug knees gently toward chest' },
+        { at: 1.0, p: { hRx: -98, kRx: 108 }, cue: 'Soften lower back & pelvis completely' }
       ]);
-      drawStudioFloor(ctx, 154);
-      const hipX = 158, hipY = 142, shX = 106, shY = 142;
-      drawSideTorso(ctx, hipX, hipY, shX, shY, -3, 0.93, -1);
-      drawMaleHeadSide(ctx, shX - 4, shY, 84, 139, -86, 1, 0.94);
-
-      const knX = 138 - pose.hug, knY = 110;
-      drawSideLeg(ctx, hipX, hipY, knX, knY, knX + 34, 118, -70, 1, 0.94, true);
-      drawJointFocusGlow(ctx, 144, 142, t, 14);
-      drawSideArm(ctx, shX + 4, shY - 2, 124, 128, knX + 6, 114, 0.92, true);
-      drawPhaseCueBadge(ctx, cue);
+      s.rig.pelvis.position.set(0, 0.14, 0.08);
+      s.rig.pelvis.rotation.x = deg(-86);
+      s.rig.lHip.rotation.x = deg(p.hRx);
+      s.rig.lKnee.rotation.x = deg(p.kRx);
+      s.rig.rHip.rotation.x = deg(p.hRx);
+      s.rig.rKnee.rotation.x = deg(p.kRx);
+      s.rig.lArm.rotation.set(deg(-65), 0, deg(-8));
+      s.rig.lForearm.rotation.x = deg(-42);
+      s.rig.rArm.rotation.set(deg(-65), 0, deg(8));
+      s.rig.rForearm.rotation.x = deg(-42);
+      return { cam: [1.85, 0.96, 1.45], target: [0, 0.24, -0.06], matRotY: 0, cue };
     },
 
-    'td-ankle-diaphragm-reset': (ctx, t) => {
-      const { pose, cue } = sampleTimeline(t, 5.0, [
-        { at: 0.0, pose: { belly: 0, footW: -12 }, cue: 'Shake out calves & feet · Relax legs' },
-        { at: 0.5, pose: { belly: 4, footW: 14 }, cue: 'Inhale calm · Exhale long & unhurried' },
-        { at: 1.0, pose: { belly: 0, footW: -12 }, cue: 'Notice light, fluid joint comfort' }
+    'td-ankle-diaphragm-reset': (s, t) => {
+      const { p, cue } = sampleKeyframes(t, 5.0, [
+        { at: 0.0, p: { footRot: -18, chRx: 0 }, cue: 'Shake out calves & feet · Relax legs' },
+        { at: 0.5, p: { footRot: 18, chRx: -4 }, cue: 'Inhale calm · Exhale long & unhurried' },
+        { at: 1.0, p: { footRot: -18, chRx: 0 }, cue: 'Notice light, fluid joint comfort' }
       ]);
-      drawStudioFloor(ctx, 154);
-      const hipX = 148, hipY = 143, shX = 100, shY = 142;
-      drawSideLeg(ctx, hipX, hipY, 188, 144, 224, 146, -75 - pose.footW, 1, 0.92, false);
-      drawSideTorso(ctx, hipX, hipY, shX, shY, -pose.belly, 0.92, -1);
-      drawMaleHeadSide(ctx, shX - 4, shY, 78, 139, -86, 1, 0.94);
-      drawSideLeg(ctx, hipX, hipY, 188, 145, 226, 147, -75 + pose.footW, 1, 0.94, true);
-      drawSideArm(ctx, shX + 4, shY, 122, 146, 142, 140 - pose.belly, 0.92, true);
-      drawJointFocusGlow(ctx, 126, 136, t, 14 + pose.belly);
-      drawPhaseCueBadge(ctx, cue);
+      s.rig.pelvis.position.set(0, 0.13, 0.04);
+      s.rig.pelvis.rotation.x = deg(-88);
+      s.rig.chest.rotation.x = deg(p.chRx);
+      s.rig.lHip.rotation.set(deg(-3), deg(p.footRot), deg(6));
+      s.rig.rHip.rotation.set(deg(-3), deg(-p.footRot), deg(-6));
+      s.rig.lArm.rotation.set(deg(-8), 0, deg(24));
+      s.rig.rArm.rotation.set(deg(-8), 0, deg(-24));
+      return { cam: [1.65, 1.02, 1.68], target: [0, 0.18, 0.02], matRotY: 0, cue };
     }
   };
 
   /* ------------------------------------------------------------------------
-     ANIMATION STAGE CONTROLLER (IntersectionObserver + HiDPI Canvas Loop)
+     SINGLE-WEBGL-CONTEXT MULTI-CANVAS RENDER DISPATCHER
+     Zero WebGL context exhaustion on Android across 21 cards + Full Player!
      ------------------------------------------------------------------------ */
-  const activeStages = new Map(); // canvas -> { exerciseId, visible, width, height }
-  let rafHandle = null;
+  const mountedTargets = new Map(); // canvas2d -> { exerciseId, visible, isPlayer }
+  let rafId = null;
 
-  const visibilityObserver =
+  const visObserver =
     'IntersectionObserver' in window
       ? new IntersectionObserver(
           (entries) => {
             entries.forEach((entry) => {
-              const info = activeStages.get(entry.target);
-              if (info) {
-                info.visible = entry.isIntersecting;
-              }
+              const item = mountedTargets.get(entry.target);
+              if (item) item.visible = entry.isIntersecting;
             });
-            ensureLoopRunning();
+            ensure3DLoop();
           },
           { threshold: 0.05 }
         )
       : null;
 
-  function renderSingleCanvasFrame(canvas, info, nowSec) {
-    const rect = canvas.getBoundingClientRect();
-    const w = Math.round(rect.width) || 280;
-    const h = Math.round(rect.height) || 175;
-    const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+  function renderPoseToCanvas2D(targetCanvas, info, nowSec) {
+    const s = initStudio3D();
+    if (!s) return;
 
-    if (info.width !== w || info.height !== h || info.dpr !== dpr) {
-      info.width = w;
-      info.height = h;
-      info.dpr = dpr;
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
+    const rect = targetCanvas.getBoundingClientRect();
+    const cssW = Math.round(rect.width) || 320;
+    const cssH = Math.round(rect.height) || 220;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const pxW = Math.max(64, Math.round(cssW * dpr));
+    const pxH = Math.max(64, Math.round(cssH * dpr));
+
+    if (targetCanvas.width !== pxW || targetCanvas.height !== pxH) {
+      targetCanvas.width = pxW;
+      targetCanvas.height = pxH;
     }
 
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    // Resize shared offscreen WebGL buffer if needed
+    const glCanvas = s.renderer.domElement;
+    if (glCanvas.width !== pxW || glCanvas.height !== pxH) {
+      s.renderer.setSize(pxW, pxH, false);
+    }
 
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
+    s.camera.aspect = pxW / pxH;
+    s.camera.updateProjectionMatrix();
 
-    // Uniformly fit virtual 320x186 studio coordinate space into container
-    const virtualW = 320;
-    const virtualH = 186;
-    const scale = Math.min(w / virtualW, h / virtualH);
-    const offsetX = (w - virtualW * scale) * 0.5;
-    const offsetY = (h - virtualH * scale) * 0.5;
+    // Hide optional props before pose runs
+    s.props.chair.visible = false;
+    s.props.wall.visible = false;
+    s.props.wall.rotation.set(0, 0, 0);
+    s.props.counter.visible = false;
+    s.yogaMat.rotation.y = 0;
 
-    ctx.translate(offsetX, offsetY);
-    ctx.scale(scale, scale);
+    resetRig(s.rig);
+    const poseFn = POSES_3D[info.exerciseId] || POSES_3D['nk-upper-trap-release'];
+    const view = poseFn(s, nowSec);
 
-    const sceneFn = SCENES[info.exerciseId] || SCENES['wu-thoracic-wave'];
-    sceneFn(ctx, nowSec);
-    ctx.restore();
+    s.yogaMat.rotation.y = view.matRotY ?? 0;
+
+    // Adaptive portrait framing: pull camera back smoothly on narrow mobile portrait stages
+    // so the full blue yoga mat, head, feet, and outstretched arms never clip!
+    const aspect = pxW / pxH;
+    const distScale = aspect < 1.42 ? (1.52 / Math.max(0.58, aspect)) * 1.08 : 1.15;
+    const tx = view.target[0];
+    const ty = view.target[1];
+    const tz = view.target[2];
+    const cx = tx + (view.cam[0] - tx) * distScale;
+    const cy = ty + (view.cam[1] - ty) * distScale;
+    const cz = tz + (view.cam[2] - tz) * distScale;
+
+    s.camera.position.set(cx, cy, cz);
+    s.camera.lookAt(tx, ty, tz);
+
+    s.renderer.render(s.scene, s.camera);
+
+    const ctx2d = targetCanvas.getContext('2d');
+    if (!ctx2d) return;
+    ctx2d.clearRect(0, 0, pxW, pxH);
+    ctx2d.drawImage(glCanvas, 0, 0, pxW, pxH);
+
+    // Optional clean subtle cue pill on library cards (Player displays cue in its own studio UI)
+    if (!info.isPlayer && view.cue) {
+      ctx2d.save();
+      ctx2d.scale(dpr, dpr);
+      ctx2d.font = '600 10.5px "Plus Jakarta Sans", system-ui, sans-serif';
+      const pillW = Math.min(cssW - 20, ctx2d.measureText(view.cue).width + 18);
+      ctx2d.beginPath();
+      ctx2d.roundRect(10, 10, pillW, 22, 11);
+      ctx2d.fillStyle = 'rgba(24, 28, 32, 0.06)';
+      ctx2d.fill();
+      ctx2d.fillStyle = '#22282C';
+      ctx2d.textBaseline = 'middle';
+      ctx2d.fillText(view.cue, 19, 21);
+      ctx2d.restore();
+    }
   }
 
-  function animationTick(tsMs) {
-    const nowSec = tsMs / 1000;
-    let anyVisible = false;
+  let frameCounter = 0;
 
-    activeStages.forEach((info, canvas) => {
-      if (!canvas.isConnected) {
-        if (visibilityObserver) visibilityObserver.unobserve(canvas);
-        activeStages.delete(canvas);
-        return;
-      }
-      if (info.visible) {
-        anyVisible = true;
-        renderSingleCanvasFrame(canvas, info, nowSec);
+  function loop3D(tsMs) {
+    const nowSec = tsMs / 1000;
+    frameCounter += 1;
+    let anyActive = false;
+
+    // Check if the full-screen Workout Player canvas is currently visible
+    let playerActive = false;
+    mountedTargets.forEach((info, canvas) => {
+      if (canvas.isConnected && info.isPlayer && canvas.offsetParent !== null) {
+        playerActive = true;
       }
     });
 
-    if (anyVisible) {
-      rafHandle = requestAnimationFrame(animationTick);
+    const visibleCards = [];
+    mountedTargets.forEach((info, canvas) => {
+      if (!canvas.isConnected) {
+        if (visObserver) visObserver.unobserve(canvas);
+        mountedTargets.delete(canvas);
+        return;
+      }
+      if (info.isPlayer && playerActive) {
+        anyActive = true;
+        renderPoseToCanvas2D(canvas, info, nowSec);
+      } else if (!playerActive && info.visible && canvas.offsetParent !== null) {
+        anyActive = true;
+        visibleCards.push([canvas, info]);
+      }
+    });
+
+    // When browsing cards grid, smoothly update visible cards (staggered 2 per frame = 30fps per card, 60fps overall)
+    if (!playerActive && visibleCards.length > 0) {
+      const batch = Math.min(visibleCards.length, 3);
+      for (let b = 0; b < batch; b++) {
+        const idx = (frameCounter * batch + b) % visibleCards.length;
+        const [c, inf] = visibleCards[idx];
+        renderPoseToCanvas2D(c, inf, nowSec);
+      }
+    }
+
+    if (anyActive) {
+      rafId = requestAnimationFrame(loop3D);
     } else {
-      rafHandle = null;
+      rafId = null;
     }
   }
 
-  function ensureLoopRunning() {
-    if (!rafHandle) {
-      rafHandle = requestAnimationFrame(animationTick);
+  function ensure3DLoop() {
+    if (!rafId) {
+      rafId = requestAnimationFrame(loop3D);
     }
   }
 
-  // Returns HTML markup containing a data-anim-id canvas placeholder
-  function getExerciseAnimationMarkup(exerciseId, label) {
+  function getExerciseAnimationMarkup(exerciseId, label, isPlayer = false) {
     const safeLabel = String(label || exerciseId).replace(/"/g, '&quot;');
-    return `<canvas class="male-trainer-canvas" data-anim-id="${exerciseId}" role="img" aria-label="Realistic male demonstration of ${safeLabel}"></canvas>`;
+    return `<canvas class="male-trainer-canvas" data-anim-id="${exerciseId}" data-is-player="${isPlayer ? '1' : '0'}" role="img" aria-label="3D studio male trainer demonstrating ${safeLabel}"></canvas>`;
   }
 
-  // Mounts and activates all [data-anim-id] canvases inside rootEl (or document)
   function hydrateAnimations(rootEl = document) {
     const canvases = rootEl.querySelectorAll('canvas.male-trainer-canvas[data-anim-id]');
     const nowSec = performance.now() / 1000;
 
     canvases.forEach((canvas) => {
       const exerciseId = canvas.getAttribute('data-anim-id');
-      let info = activeStages.get(canvas);
+      const isPlayer = canvas.getAttribute('data-is-player') === '1';
+      let info = mountedTargets.get(canvas);
       if (!info) {
-        info = { exerciseId, visible: true, width: 0, height: 0, dpr: 1 };
-        activeStages.set(canvas, info);
-        if (visibilityObserver) visibilityObserver.observe(canvas);
+        info = { exerciseId, visible: true, isPlayer };
+        mountedTargets.set(canvas, info);
+        if (visObserver && !isPlayer) visObserver.observe(canvas);
       } else {
         info.exerciseId = exerciseId;
+        info.isPlayer = isPlayer;
       }
-      renderSingleCanvasFrame(canvas, info, nowSec);
+      renderPoseToCanvas2D(canvas, info, nowSec);
     });
 
-    ensureLoopRunning();
+    ensure3DLoop();
   }
 
   /* ------------------------------------------------------------------------

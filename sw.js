@@ -1,12 +1,15 @@
-const CACHE_NAME = 'movewell-48-v2.1.1';
+const CACHE_NAME = 'movewell-48-v3.0.2';
 const APP_SHELL = [
   './',
   './index.html',
   './index.css',
+  './vendor/three.min.js',
   './data.js',
   './media.js',
   './app.js',
   './manifest.webmanifest',
+  './icons/coach-avatar.jpg',
+  './icons/coach-head-uv.jpg',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
@@ -34,8 +37,6 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-first with offline cache fallback so updates load immediately when online
-// while still launching 100% offline on Android.
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;

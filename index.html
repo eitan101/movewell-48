@@ -472,64 +472,111 @@
     </div>
   </nav>
 
-  <!-- ==================== MODAL 1: HANDS-FREE AUTOMATED SESSION PLAYER ==================== -->
-  <div class="modal-backdrop" id="modal-player" role="dialog" aria-modal="true" aria-labelledby="player-title">
-    <div class="modal-sheet">
-      <div class="modal-header">
-        <div>
-          <span class="region-tag" id="player-step-badge">Hands-Free Session</span>
-          <h3 class="modal-title" id="player-title" style="margin-top:4px;">Exercise Name</h3>
-        </div>
-        <button type="button" class="icon-btn" id="btn-close-player" aria-label="Exit session">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
+  <!-- ==================== MODAL 1: FULL-SCREEN WHITE STUDIO HANDS-FREE PLAYER ==================== -->
+  <div class="modal-backdrop studio-player-backdrop" id="modal-player" role="dialog" aria-modal="true" aria-labelledby="player-title">
+    <div class="studio-player-sheet">
+      <!-- Active Hands-Free White Studio View -->
+      <div class="studio-active-layout" id="player-active-view">
+        <!-- Top Pure White 3D Stage + Floating Studio Action Circles -->
+        <div class="studio-stage-wrap">
+          <div class="studio-top-pill" id="player-step-badge">WARM-UP · 1/10</div>
 
-      <!-- Active Hands-Free Workout Stage -->
-      <div class="player-stage" id="player-active-view">
-        <div class="side-indicator-pill" id="player-side-pill">GET READY · VOICE GUIDE</div>
+          <div class="studio-floating-tools">
+            <button type="button" class="studio-circle-btn" id="btn-close-player" aria-label="Exit session" title="Exit session">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+            <button type="button" class="studio-circle-btn" id="btn-toggle-cue-drawer" aria-label="Toggle exercise form tips" title="Form cues">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+            </button>
+            <button type="button" class="studio-circle-btn" id="btn-toggle-audio-drawer" aria-label="Toggle voice and music options" title="Voice &amp; Music">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </div>
 
-        <!-- Side-by-Side Live Animated Visual Demo + Countdown Ring -->
-        <div class="player-visual-row">
-          <div class="player-anim-stage" id="player-anim-box" aria-label="Live exercise animation"></div>
+          <!-- Seamless White 3D WebGL Stage -->
+          <div class="studio-3d-stage" id="player-anim-box" aria-label="Live 3D male trainer demonstration"></div>
 
-          <div class="timer-ring-container player-mini-ring">
-            <svg class="timer-ring-svg" viewBox="0 0 210 210" aria-hidden="true">
-              <circle class="timer-ring-track" cx="105" cy="105" r="92" />
-              <circle class="timer-ring-progress" id="player-ring-circle" cx="105" cy="105" r="92" stroke-dasharray="578" stroke-dashoffset="0" />
-            </svg>
-            <div class="timer-center-readout">
-              <span class="timer-digits" id="player-timer-digits" style="font-size:2.1rem;">00:10</span>
-              <span class="timer-sublabel" id="player-timer-status">Auto-guided</span>
+          <!-- Collapsible Floating Form Cue Overlay -->
+          <div class="studio-popover" id="player-cue-drawer" style="display:none;">
+            <div id="player-cue-text"></div>
+          </div>
+
+          <!-- Collapsible Floating Voice & Music Overlay -->
+          <div class="studio-popover" id="player-audio-drawer" style="display:none;">
+            <div class="player-audio-bar" style="margin-bottom:0;">
+              <select id="player-voice-select" class="mini-select" aria-label="Select guide voice"></select>
+              <select id="player-music-select" class="mini-select" aria-label="Select background music"></select>
             </div>
           </div>
         </div>
 
-        <!-- Spoken Instruction Banner -->
-        <div class="spoken-cue-banner" id="player-cue-text"></div>
+        <!-- Bottom Studio Dashboard (Matching Reference Layout) -->
+        <div class="studio-bottom-hud">
+          <div class="studio-headline-row">
+            <div style="min-width:0;">
+              <span class="studio-subphase" id="player-side-pill">GET READY</span>
+              <h3 class="studio-main-heading" id="player-title">GET READY!</h3>
+            </div>
+            <div class="studio-coach-badge" title="3D Studio Coach">
+              <img src="./icons/coach-avatar.jpg" alt="Mobility coach portrait" width="52" height="52" />
+            </div>
+          </div>
 
-        <!-- Live Voice & Music Quick Selectors -->
-        <div class="player-audio-bar">
-          <select id="player-voice-select" class="mini-select" aria-label="Select guide voice"></select>
-          <select id="player-music-select" class="mini-select" aria-label="Select background music"></select>
-        </div>
+          <!-- Segmented Exercise Progress Dashes -->
+          <div class="studio-dash-bar" id="player-dash-bar" aria-hidden="true"></div>
 
-        <!-- Optional Manual Override Controls (Hands-Free runs automatically!) -->
-        <div style="display:flex; gap:8px; width:100%;">
-          <button type="button" id="btn-player-prev" class="btn-secondary" aria-label="Previous drill">◀</button>
-          <button type="button" id="btn-player-toggle" class="btn-primary btn-warm">Pause Hands-Free</button>
-          <button type="button" id="btn-player-skip" class="btn-secondary" aria-label="Skip to next stage">Skip ▶</button>
+          <!-- Big Timer + Anatomical Outline Badges -->
+          <div class="studio-timer-row">
+            <div>
+              <div class="studio-big-clock" id="player-timer-digits">00:11</div>
+              <div class="studio-elapsed-meta">
+                <span id="player-live-short-cue">Hands-free voice &amp; music active</span>
+                <span> · ⏱ <span id="player-elapsed-total">00:00</span></span>
+              </div>
+            </div>
+
+            <div class="studio-anatomy-circles" aria-label="Target body systems">
+              <!-- Lower Body / Knee & Ankle Icon -->
+              <span class="anat-circle" id="anat-badge-lower" title="Lower Body: Hips, Knees &amp; Ankles">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4l3 7-3 8h5"/><path d="M14 9c2 1.5 2 4.5 0 6"/></svg>
+              </span>
+              <!-- Core / Spine & Pelvis Icon -->
+              <span class="anat-circle" id="anat-badge-core" title="Core: Spine, Ribcage &amp; Pelvis">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5c2 2 8 2 10 0v14H7V5z"/><path d="M12 8v8M9.5 11h5"/></svg>
+              </span>
+              <!-- Upper Body / Neck & Shoulders Icon -->
+              <span class="anat-circle" id="anat-badge-upper" title="Upper Body: Neck &amp; Shoulders">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5a3 3 0 0 0 6 0"/><path d="M4 17c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"/></svg>
+              </span>
+            </div>
+          </div>
+
+          <!-- Full-Width Golden-Fill Rounded Transport Pill Bar -->
+          <div class="studio-transport-pill">
+            <div class="studio-transport-fill" id="player-pill-fill" style="width:18%;"></div>
+            <div class="studio-transport-btns">
+              <button type="button" id="btn-player-prev" class="studio-tbtn" aria-label="Previous drill">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+              </button>
+              <button type="button" id="btn-player-toggle" class="studio-tbtn" aria-label="Pause or resume session">
+                <svg id="player-toggle-icon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+              </button>
+              <button type="button" id="btn-player-skip" class="studio-tbtn" aria-label="Skip to next stage">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
       <!-- Hands-Free Session Complete Summary Screen -->
-      <div id="player-complete-view" style="display:none; text-align:center; padding:10px 0;">
+      <div id="player-complete-view" style="display:none; text-align:center; padding:36px 24px;">
         <span class="done-today-tag" style="font-size:0.8rem; padding:4px 12px;">✓ Automatically Logged to Progress</span>
-        <h3 class="intro-title" style="font-size:1.45rem; margin:10px 0 6px;">Session Complete!</h3>
-        <p id="player-complete-summary" class="intro-copy" style="margin:0 auto 16px;"></p>
+        <h3 class="intro-title" style="font-size:1.5rem; margin:12px 0 8px; color:#1B1F23;">Session Complete!</h3>
+        <p id="player-complete-summary" class="intro-copy" style="margin:0 auto 20px; color:#4A525A;"></p>
 
-        <div style="text-align:left; margin-bottom:18px;">
-          <span class="field-label" style="display:block; margin-bottom:6px;">Optional: How do your joints feel now?</span>
+        <div style="text-align:left; margin-bottom:20px;">
+          <span class="field-label" style="display:block; margin-bottom:6px; color:#4A525A;">Optional: How do your joints feel now?</span>
           <div class="feel-selector" id="player-feel-selector">
             <button type="button" class="feel-btn" data-feel="1">1 · Tight</button>
             <button type="button" class="feel-btn" data-feel="2">2 · Stiff</button>
@@ -615,6 +662,7 @@
   <!-- Toast Feedback -->
   <div class="toast" id="app-toast" role="status" aria-live="polite"></div>
 
+  <script src="./vendor/three.min.js"></script>
   <script src="./data.js"></script>
   <script src="./media.js"></script>
   <script src="./app.js"></script>
