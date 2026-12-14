@@ -345,7 +345,7 @@
               <div class="vtest-canvas-wrap">
                 <span class="vtest-step-num">${m.level}</span>
                 <span class="vtest-knee-chip">${m.kneeTag}</span>
-                <img class="vtest-pose-canvas" src="./images/tests/${test.id}-${m.level}.jpg" alt="${m.landmark}" loading="eager" />
+                <img class="vtest-pose-canvas" src="./images/tests/${test.id}-${m.level}.jpg?v=2" alt="${m.landmark}" loading="eager" />
               </div>
               <div class="vtest-card-body">
                 <div class="vtest-badge">${m.badge}</div>
