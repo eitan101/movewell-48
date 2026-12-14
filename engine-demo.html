@@ -1,0 +1,1677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="icon" href="./icons/favicon-32.png" type="image/png" />
+  <title>MoveWell 48+ — Next-Gen Engine Demo Lab</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f7f8fa;
+      --surface-2: #eef1f6;
+      --border: #e3e7ef;
+      --ink: #141821;
+      --ink-2: #4b5565;
+      --ink-3: #7b8496;
+      --brand: #0284c7;
+      --brand-soft: #e0f2fe;
+      --gold: #e6c838;
+      --gold-dark: #c9ab1c;
+      --pill-bg: #cfd3da;
+      --emerald: #16a34a;
+      --emerald-soft: #dcfce7;
+      --amber: #d97706;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+      background: #f2f4f8;
+      color: var(--ink);
+      line-height: 1.4;
+    }
+
+    .demo-shell {
+      max-width: 500px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      background: var(--bg);
+      box-shadow: 0 8px 40px rgba(15, 23, 42, 0.08);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Studio Lab Header & Mode Switcher */
+    .lab-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px 10px;
+    }
+
+    .lab-brand-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 9px;
+    }
+
+    .lab-title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .lab-badge {
+      background: #141821;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 3px 7px;
+      border-radius: 999px;
+    }
+
+    .lab-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .back-app-link {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--brand);
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .test-cat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+      margin-bottom: 12px;
+    }
+
+    .test-cat-grid .pill-chip {
+      text-align: center;
+      white-space: normal;
+      line-height: 1.2;
+      padding: 8px 8px;
+    }
+
+    .mode-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: var(--surface-2);
+      padding: 3px;
+      border-radius: 12px;
+      gap: 3px;
+    }
+
+    .mode-tab {
+      border: 0;
+      background: transparent;
+      color: var(--ink-2);
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 8px 6px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .mode-tab.is-active {
+      background: #ffffff;
+      color: var(--ink);
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
+    }
+
+    .tab-pane {
+      display: none;
+      flex: 1;
+    }
+
+    .tab-pane.is-active {
+      display: block;
+    }
+
+    /* =====================================================================
+       TAB 1: REFERENCE-STYLE PURE WHITE 3D STUDIO PLAYER
+       ===================================================================== */
+    .studio-stage-wrap {
+      position: relative;
+      width: 100%;
+      height: 365px;
+      background: #ffffff;
+      overflow: hidden;
+    }
+
+    #trainerStage {
+      width: 100%;
+      height: 100%;
+    }
+
+    .stage-loading {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-2);
+      background: #ffffff;
+      z-index: 4;
+      transition: opacity 0.25s ease;
+    }
+
+    .stage-loading.is-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Floating circular studio controls on right edge (matching reference screenshot) */
+    .studio-float-controls {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      z-index: 5;
+    }
+
+    .float-circle-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      background: rgba(246, 248, 251, 0.92);
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    .float-circle-btn:active {
+      transform: scale(0.94);
+    }
+
+    .float-circle-btn.is-on {
+      background: #e0f2fe;
+      border-color: #7dd3fc;
+      color: #0369a1;
+    }
+
+    /* Live posture form cue pill at top-left of 3D stage */
+    .stage-cue-pill {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      max-width: calc(100% - 72px);
+      background: rgba(247, 249, 252, 0.92);
+      border: 1px solid rgba(15, 23, 42, 0.07);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-2);
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .cue-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #0ea5e9;
+      flex-shrink: 0;
+    }
+
+    /* One-Tap Audio Unlock / Guided Hands-Free Launch Banner */
+    .unlock-cta-bar {
+      margin: 0 16px 8px;
+    }
+
+    .start-demo-btn {
+      width: 100%;
+      border: 0;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #0284c7, #0369a1);
+      color: #ffffff;
+      padding: 12px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(2, 132, 199, 0.26);
+    }
+
+    .start-demo-btn.is-running {
+      background: #ecfdf5;
+      color: #15803d;
+      border: 1px solid #bbf7d0;
+      box-shadow: none;
+      font-size: 12.5px;
+      padding: 8px 14px;
+    }
+
+    /* Reference App Player Deck (White background, bold phase header, circular coach badge, segmented bar, big clock, gold-fill pill) */
+    .player-deck {
+      padding: 4px 18px 18px;
+      background: #ffffff;
+    }
+
+    .deck-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .phase-kicker {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--brand);
+      margin-bottom: 2px;
+    }
+
+    .deck-headline {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+      line-height: 1.15;
+    }
+
+    .live-transcript {
+      margin: 4px 0 0;
+      font-size: 12.5px;
+      color: var(--ink-2);
+      min-height: 34px;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* Circular Coach Portrait with Animated Speaking Ring */
+    .coach-avatar-wrap {
+      position: relative;
+      width: 58px;
+      height: 58px;
+      flex-shrink: 0;
+    }
+
+    .coach-ring {
+      position: absolute;
+      inset: -3px;
+      border-radius: 50%;
+      border: 2.5px solid #60a5fa;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .coach-avatar-wrap.is-speaking .coach-ring {
+      border-color: #0284c7;
+      box-shadow: 0 0 0 5px rgba(2, 132, 199, 0.16);
+      animation: pulseRing 1s ease-in-out infinite;
+    }
+
+    @keyframes pulseRing {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.07); }
+    }
+
+    #coachAvatarImg {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      display: block;
+      object-fit: cover;
+      background: #f1f5f9;
+    }
+
+    .duck-micro-tag {
+      position: absolute;
+      bottom: -5px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #141821;
+      color: #fde047;
+      font-size: 9px;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 999px;
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+    }
+
+    .coach-avatar-wrap.is-speaking .duck-micro-tag {
+      opacity: 1;
+    }
+
+    /* Segmented Progress Dashes */
+    .segment-dashes {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+      margin: 8px 0 12px;
+    }
+
+    .seg-dash {
+      height: 4px;
+      border-radius: 999px;
+      background: #e2e6ee;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .seg-dash-fill {
+      height: 100%;
+      width: 0%;
+      background: #141821;
+      border-radius: 999px;
+      transition: width 0.2s linear;
+    }
+
+    .seg-dash.is-done .seg-dash-fill {
+      width: 100%;
+      background: var(--emerald);
+    }
+
+    .seg-dash.is-active .seg-dash-fill {
+      background: var(--brand);
+    }
+
+    /* Giant Timer + Target Body Part Circular Line Icons */
+    .timer-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .big-timer {
+      font-size: 40px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      color: var(--ink);
+    }
+
+    .sub-stats {
+      margin-top: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-3);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .joint-icons {
+      display: flex;
+      gap: 8px;
+    }
+
+    .joint-icon-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: #f5f7fa;
+      border: 1px solid #e6eaf2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 9.5px;
+      font-weight: 700;
+      color: var(--ink-2);
+    }
+
+    /* Reference-Style Full-Width Gold-Progress Transport Pill */
+    .transport-pill {
+      position: relative;
+      height: 54px;
+      border-radius: 16px;
+      background: var(--pill-bg);
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      align-items: center;
+    }
+
+    .transport-gold-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 24%;
+      background: var(--gold);
+      transition: width 0.22s linear;
+      z-index: 1;
+    }
+
+    .transport-btn {
+      position: relative;
+      z-index: 2;
+      border: 0;
+      background: transparent;
+      color: #ffffff;
+      height: 100%;
+      font-size: 20px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+    }
+
+    .transport-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Quick Engine Selector Strips under Player */
+    .quick-strip-section {
+      padding: 14px 16px 20px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+    }
+
+    .strip-label {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-3);
+      margin: 0 0 7px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .chip-scroll {
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 12px;
+      scrollbar-width: none;
+    }
+
+    .chip-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    .pill-chip {
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--ink-2);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 999px;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .pill-chip.is-selected {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: #ffffff;
+    }
+
+    /* =====================================================================
+       TAB 2: AUDIO ENGINES LAB (SPECTRUM + DUCKING + VOICE AUDITION)
+       ===================================================================== */
+    .audio-lab-pane {
+      padding: 16px;
+    }
+
+    .lab-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 15px;
+      margin-bottom: 14px;
+    }
+
+    .lab-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .lab-card-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 800;
+    }
+
+    .status-chip {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--ink-2);
+    }
+
+    .status-chip.is-ducked {
+      background: #fef3c7;
+      color: #b45309;
+    }
+
+    .status-chip.is-live {
+      background: var(--emerald-soft);
+      color: #15803d;
+    }
+
+    #spectrumCanvas {
+      width: 100%;
+      height: 76px;
+      background: #0f172a;
+      border-radius: 12px;
+      display: block;
+      margin-bottom: 12px;
+    }
+
+    .track-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .track-row-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+    }
+
+    .track-row-btn.is-selected {
+      border-color: var(--brand);
+      background: #f0f9ff;
+    }
+
+    .track-row-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .track-row-vibe {
+      font-size: 11.5px;
+      color: var(--ink-2);
+      margin-top: 2px;
+    }
+
+    .bpm-tag {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--brand);
+      background: #ffffff;
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: 1px solid #bae6fd;
+      flex-shrink: 0;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-2);
+    }
+
+    .slider-row input[type='range'] {
+      flex: 1;
+      accent-color: var(--brand);
+    }
+
+    .coach-cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .coach-select-card {
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      border-radius: 12px;
+      padding: 10px 8px;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    .coach-select-card.is-selected {
+      border-color: var(--brand);
+      background: #f0f9ff;
+    }
+
+    .coach-card-name {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .coach-card-sub {
+      font-size: 10.5px;
+      color: var(--ink-2);
+      margin-top: 2px;
+    }
+
+    .cue-audition-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+    }
+
+    .cue-btn {
+      border: 1px solid var(--border);
+      background: #ffffff;
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .cue-btn:hover {
+      background: var(--surface);
+    }
+
+    /* =====================================================================
+       TAB 3: VISUAL & OBJECTIVE MOBILITY TESTS
+       ===================================================================== */
+    .vtest-pane {
+      padding: 14px 16px 24px;
+    }
+
+    .vtest-intro-banner {
+      background: #f0f9ff;
+      border: 1px solid #bae6fd;
+      border-radius: 14px;
+      padding: 11px 13px;
+      margin-bottom: 12px;
+      font-size: 12.5px;
+      color: #0c4a6e;
+    }
+
+    .vtest-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 8px 0 6px;
+    }
+
+    .vtest-region {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--brand);
+    }
+
+    .vtest-title {
+      margin: 2px 0 0;
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .vtest-score-pill {
+      background: var(--ink);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .vtest-protocol {
+      margin: 0 0 12px;
+      font-size: 12.5px;
+      color: var(--ink-2);
+    }
+
+    .vtest-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .vtest-card {
+      border: 2px solid var(--border);
+      background: #ffffff;
+      border-radius: 15px;
+      padding: 0;
+      overflow: hidden;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .vtest-card:last-child:nth-child(odd) {
+      grid-column: span 2;
+      flex-direction: row;
+      align-items: center;
+    }
+
+    .vtest-card:last-child:nth-child(odd) .vtest-canvas-wrap {
+      width: 48%;
+      flex-shrink: 0;
+      border-bottom: 0;
+      border-right: 1px solid var(--border);
+    }
+
+    .vtest-card.is-selected {
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
+      background: #f8fdff;
+    }
+
+    .vtest-canvas-wrap {
+      position: relative;
+      width: 100%;
+      height: 142px;
+      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .vtest-pose-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+    }
+
+    .vtest-step-num {
+      position: absolute;
+      top: 7px;
+      left: 7px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: rgba(20, 24, 33, 0.85);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .vtest-card.is-selected .vtest-step-num {
+      background: var(--brand);
+    }
+
+    .vtest-knee-chip {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+      background: rgba(241, 245, 249, 0.94);
+      border: 1px solid #cbd5e1;
+      color: #334155;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+    }
+
+    .vtest-card-body {
+      padding: 9px 11px 11px;
+    }
+
+    .vtest-badge {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #0369a1;
+      background: #e0f2fe;
+      padding: 2px 7px;
+      border-radius: 6px;
+      margin-bottom: 4px;
+    }
+
+    .vtest-landmark {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1.25;
+      margin-bottom: 3px;
+    }
+
+    .vtest-detail {
+      font-size: 11px;
+      color: var(--ink-2);
+      line-height: 1.3;
+    }
+
+    .objective-summary-box {
+      margin-top: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+
+    .summary-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      padding: 4px 0;
+      border-bottom: 1px dashed var(--border);
+    }
+
+    .summary-row:last-child {
+      border-bottom: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="demo-shell">
+    <!-- Top Sticky Bar -->
+    <header class="lab-topbar">
+      <div class="lab-brand-row">
+        <div class="lab-title-group">
+          <span class="lab-badge">Engine Preview</span>
+          <span class="lab-title">MoveWell 48+ Studio Engines</span>
+        </div>
+        <a class="back-app-link" href="./index.html">Current App →</a>
+      </div>
+      <nav class="mode-tabs" aria-label="Engine Demo Sections">
+        <button type="button" class="mode-tab is-active" data-tab="studio">▶ Studio Player</button>
+        <button type="button" class="mode-tab" data-tab="audio">🎛 Audio Lab</button>
+        <button type="button" class="mode-tab" data-tab="tests">📏 Visual Tests</button>
+      </nav>
+    </header>
+
+    <!-- =================================================================
+         PANE 1: LIVE COMBINED STUDIO PLAYER (3D + VOICE + MUSIC)
+         ================================================================= -->
+    <section id="pane-studio" class="tab-pane is-active">
+      <div class="studio-stage-wrap">
+        <div id="stageLoading" class="stage-loading">Loading 3D Studio Athlete (coach-male.glb)…</div>
+        <div class="stage-cue-pill">
+          <span class="cue-dot"></span>
+          <span id="livePoseCue">Sit tall · Extend left arm out</span>
+        </div>
+        <div class="studio-float-controls">
+          <button type="button" id="btnCamAngle" class="float-circle-btn" title="Switch Camera View">3/4</button>
+          <button type="button" id="btnSpeed" class="float-circle-btn" title="Playback Speed">1×</button>
+          <button type="button" id="btnAura" class="float-circle-btn" title="Toggle Target Joint Ring">◎</button>
+        </div>
+        <div id="trainerStage"></div>
+      </div>
+
+      <div class="unlock-cta-bar">
+        <button type="button" id="btnStartGuided" class="start-demo-btn">
+          🔊 Tap to Start Hands-Free Demo (Voice + Music + 3D)
+        </button>
+      </div>
+
+      <div class="player-deck">
+        <div class="deck-top-row">
+          <div>
+            <div id="phaseKicker" class="phase-kicker">Move 1 of 6 · Neck &amp; Upper Trap</div>
+            <h1 id="exerciseHeadline" class="deck-headline">SEATED SIDE NECK STRETCH</h1>
+            <p id="voiceSubtitle" class="live-transcript">
+              Tap "Start Hands-Free Demo" above to hear Neural Coach Andrew + Sunrise Chillhouse music with auto-ducking.
+            </p>
+          </div>
+          <div id="coachAvatarWrap" class="coach-avatar-wrap" title="Tap to hear coach form cue">
+            <div class="coach-ring"></div>
+            <img id="coachAvatarImg" src="./images/coach-headshot.jpg" alt="Studio Coach" />
+            <span class="duck-micro-tag">DUCK -12dB</span>
+          </div>
+        </div>
+
+        <div id="segmentDashes" class="segment-dashes"></div>
+
+        <div class="timer-meta-row">
+          <div>
+            <div id="bigTimer" class="big-timer">00:20</div>
+            <div class="sub-stats">
+              <span id="musicStatusMini">🎵 Sunrise Chillhouse (108 BPM)</span>
+              <span>|</span>
+              <span id="elapsedMini">⏱ 00:00</span>
+            </div>
+          </div>
+          <div id="jointBadges" class="joint-icons"></div>
+        </div>
+
+        <div class="transport-pill">
+          <div id="transportGoldFill" class="transport-gold-fill" style="width: 18%"></div>
+          <button type="button" id="btnPrevEx" class="transport-btn" aria-label="Previous Exercise">⏮</button>
+          <button type="button" id="btnPlayPause" class="transport-btn" aria-label="Play or Pause">▶</button>
+          <button type="button" id="btnNextEx" class="transport-btn" aria-label="Next Exercise">⏭</button>
+        </div>
+      </div>
+
+      <div class="quick-strip-section">
+        <div class="strip-label">
+          <span>1. 3D Male Athlete Choreography (6 Sample Moves)</span>
+        </div>
+        <div id="exerciseChips" class="chip-scroll"></div>
+
+        <div class="strip-label">
+          <span>2. Neural Human Coach Voice</span>
+          <span id="activeCoachLabel" style="color: var(--brand)">Coach Andrew</span>
+        </div>
+        <div id="quickCoachChips" class="chip-scroll"></div>
+
+        <div class="strip-label">
+          <span>3. Studio Background Music (Auto-Ducks on Speech)</span>
+        </div>
+        <div id="quickMusicChips" class="chip-scroll" style="margin-bottom: 0"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         PANE 2: AUDIO ENGINES MIXER & VOICE AUDITION LAB
+         ================================================================= -->
+    <section id="pane-audio" class="tab-pane audio-lab-pane">
+      <div class="lab-card">
+        <div class="lab-card-header">
+          <h2 class="lab-card-title">Engine 2 · Studio Background Music</h2>
+          <span id="duckStateBadge" class="status-chip">Idle · Ready</span>
+        </div>
+        <canvas id="spectrumCanvas" width="440" height="90"></canvas>
+        <div id="audioLabTracks" class="track-list"></div>
+        <div class="slider-row">
+          <span>Music Level</span>
+          <input type="range" id="musicVolSlider" min="0" max="100" value="58" />
+          <span id="musicVolVal">58%</span>
+        </div>
+      </div>
+
+      <div class="lab-card">
+        <div class="lab-card-header">
+          <h2 class="lab-card-title">Engine 3 · Neural Human Coach Voices</h2>
+          <span class="status-chip is-live">54 Neural HD Clips</span>
+        </div>
+        <div id="coachSelectCards" class="coach-cards"></div>
+        <p style="margin: 0 0 9px; font-size: 12px; color: var(--ink-2)">
+          Tap any coaching cue below while music is playing to hear natural human speech and smooth <strong>-11.7 dB broadcast auto-ducking</strong>:
+        </p>
+        <div id="cueAuditionGrid" class="cue-audition-grid"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         PANE 3: VISUAL & OBJECTIVE MOBILITY TESTS
+         ================================================================= -->
+    <section id="pane-tests" class="tab-pane vtest-pane">
+      <div class="vtest-intro-banner">
+        <strong>100% Visual &amp; Objective Landmarks:</strong> Every subjective word (<em>"very stiff", "stiff", "good"</em>) is replaced by a 3D visual posture card and an exact physical landmark (e.g., <em>touch floor with bent knees</em> vs. <em>straight knees</em> vs. <em>full palms flat</em>).
+      </div>
+
+      <div id="testCategoryChips" class="test-cat-grid"></div>
+      <div id="visualTestMount"></div>
+
+      <div class="objective-summary-box">
+        <div class="strip-label" style="margin-bottom: 6px">
+          <span>Selected Objective Baseline Snapshot</span>
+        </div>
+        <div id="objectiveSummaryRows"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Vendor & 4 Standalone Engines -->
+  <script src="./vendor/three.min.js"></script>
+  <script src="./vendor/GLTFLoader.js"></script>
+  <script src="./engines/trainer-engine.js"></script>
+  <script src="./engines/music-engine.js"></script>
+  <script src="./engines/voice-engine.js"></script>
+  <script src="./engines/visual-tests-engine.js"></script>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const DEMO_EXERCISES = [
+        {
+          id: 'seated-neck-stretch',
+          title: 'SEATED SIDE NECK STRETCH',
+          short: '1. Neck Stretch',
+          region: 'Neck & Upper Trap',
+          joints: ['Neck', 'Trap', 'Spine'],
+          holdSec: 20
+        },
+        {
+          id: 'cat-cow-wave',
+          title: 'CAT-COW SPINAL WAVE',
+          short: '2. Cat-Cow Wave',
+          region: 'Thoracic & Lumbar Spine',
+          joints: ['Spine', 'Pelvis', 'Scapula'],
+          holdSec: 20
+        },
+        {
+          id: 'open-book-rotation',
+          title: 'THORACIC OPEN BOOK',
+          short: '3. Open Book',
+          region: 'Mid-Back & Chest',
+          joints: ['T-Spine', 'Chest', 'Shoulder'],
+          holdSec: 20
+        },
+        {
+          id: 'hip-flexor-lunge',
+          title: 'KNEELING HIP FLEXOR REACH',
+          short: '4. Hip Flexor Lunge',
+          region: 'Psoas & Front Hip',
+          joints: ['Hip', 'Psoas', 'Core'],
+          holdSec: 20
+        },
+        {
+          id: 'hip-90-90-switches',
+          title: '90/90 HIP CAPSULE SWITCHES',
+          short: '5. 90/90 Switches',
+          region: 'Internal & External Hip',
+          joints: ['Hips', 'Glute', 'Pelvis'],
+          holdSec: 20
+        },
+        {
+          id: 'forward-fold-reach',
+          title: 'STANDING FORWARD FOLD',
+          short: '6. Forward Fold',
+          region: 'Hamstrings & Posterior Chain',
+          joints: ['Hamstring', 'Calves', 'Back'],
+          holdSec: 20
+        }
+      ];
+
+      // Instantiate the 4 engines
+      const stageEl = document.getElementById('trainerStage');
+      const livePoseCueEl = document.getElementById('livePoseCue');
+      const trainer = new window.TrainerAnimationEngine(stageEl, {
+        initialExercise: DEMO_EXERCISES[0].id,
+        onCueChange: (cue) => {
+          livePoseCueEl.textContent = cue;
+        }
+      });
+
+      const music = new window.StudioMusicEngine({
+        initialTrack: 'sunrise-chillhouse',
+        volume: 0.58
+      });
+
+      const voice = new window.NeuralVoiceEngine({
+        initialCoach: 'andrew',
+        musicEngine: music
+      });
+
+      const visualTests = new window.VisualMobilityTestsEngine({
+        trainerEngine: trainer,
+        initialTest: 'forward-fold'
+      });
+
+      // Expose for easy console/browser inspection
+      window.demoEngines = { trainer, music, voice, visualTests };
+
+      // When 3D GLB finishes loading: hide spinner
+      trainer.whenReady(() => {
+        document.getElementById('stageLoading').classList.add('is-hidden');
+      });
+
+      // =====================================================================
+      // HANDS-FREE AUTOMATED SESSION STATE MACHINE
+      // =====================================================================
+      let exIndex = 0;
+      let phase = 'ready'; // 'ready' (7s) | 'work' (20s) | 'rest' (6s)
+      let phaseTotalSec = 7;
+      let phaseRemSec = 20;
+      let sessionRunning = false;
+      let totalElapsedSec = 0;
+      let spokenFlags = {};
+
+      const phaseKickerEl = document.getElementById('phaseKicker');
+      const headlineEl = document.getElementById('exerciseHeadline');
+      const subtitleEl = document.getElementById('voiceSubtitle');
+      const bigTimerEl = document.getElementById('bigTimer');
+      const goldFillEl = document.getElementById('transportGoldFill');
+      const btnPlayPause = document.getElementById('btnPlayPause');
+      const btnStartGuided = document.getElementById('btnStartGuided');
+      const coachAvatarWrap = document.getElementById('coachAvatarWrap');
+      const duckStateBadge = document.getElementById('duckStateBadge');
+
+      function fmtClock(sec) {
+        const s = Math.max(0, Math.ceil(sec));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+      }
+
+      voice.onSpeakingChange = (st) => {
+        coachAvatarWrap.classList.toggle('is-speaking', st.isSpeaking);
+        if (st.transcript) {
+          subtitleEl.textContent = `“${st.transcript}”`;
+        }
+      };
+
+      music.onStateChange = (st) => {
+        const trackMeta = music.tracks.find((t) => t.id === st.trackId);
+        const mini = document.getElementById('musicStatusMini');
+        mini.textContent =
+          st.trackId === 'off' || !st.isPlaying
+            ? '🔇 Music Paused'
+            : `🎵 ${trackMeta ? trackMeta.name : st.trackId}${st.isDucked ? ' (Auto-Ducked)' : ''}`;
+
+        if (!st.isPlaying) {
+          duckStateBadge.textContent = 'Stopped';
+          duckStateBadge.className = 'status-chip';
+        } else if (st.isDucked) {
+          duckStateBadge.textContent = 'Auto-Ducked (-11.7 dB for Coach)';
+          duckStateBadge.className = 'status-chip is-ducked';
+        } else {
+          duckStateBadge.textContent = 'Playing · Full Studio Level';
+          duckStateBadge.className = 'status-chip is-live';
+        }
+      };
+
+      function renderDashesAndJoints() {
+        const ex = DEMO_EXERCISES[exIndex];
+        const dashWrap = document.getElementById('segmentDashes');
+        dashWrap.innerHTML = DEMO_EXERCISES.map((item, idx) => {
+          const cls = idx < exIndex ? 'is-done' : idx === exIndex ? 'is-active' : '';
+          const pct =
+            idx < exIndex
+              ? 100
+              : idx === exIndex
+              ? Math.min(100, Math.max(8, ((phaseTotalSec - phaseRemSec) / phaseTotalSec) * 100))
+              : 0;
+          return `<div class="seg-dash ${cls}"><div class="seg-dash-fill" style="width:${pct.toFixed(1)}%"></div></div>`;
+        }).join('');
+
+        const jointWrap = document.getElementById('jointBadges');
+        jointWrap.innerHTML = ex.joints
+          .map((j) => `<div class="joint-icon-badge"><span>◎</span><span>${j}</span></div>`)
+          .join('');
+      }
+
+      function syncDeckUI() {
+        const ex = DEMO_EXERCISES[exIndex];
+        if (phase === 'ready' && sessionRunning) {
+          phaseKickerEl.textContent = `Up Next · Move ${exIndex + 1} of ${DEMO_EXERCISES.length}`;
+          headlineEl.textContent = `GET READY! · ${ex.short.slice(3).toUpperCase()}`;
+        } else if (phase === 'rest' && sessionRunning) {
+          phaseKickerEl.textContent = `Recovery Breath · Next: ${DEMO_EXERCISES[(exIndex + 1) % DEMO_EXERCISES.length].short.slice(3)}`;
+          headlineEl.textContent = 'REST & BREATHE';
+        } else {
+          phaseKickerEl.textContent = `Move ${exIndex + 1} of ${DEMO_EXERCISES.length} · ${ex.region}`;
+          headlineEl.textContent = ex.title;
+        }
+
+        bigTimerEl.textContent = fmtClock(phaseRemSec);
+        document.getElementById('elapsedMini').textContent = `⏱ ${fmtClock(totalElapsedSec)}`;
+
+        const progressPct = sessionRunning
+          ? ((phaseTotalSec - phaseRemSec) / Math.max(1, phaseTotalSec)) * 100
+          : 22;
+        goldFillEl.style.width = `${Math.min(100, Math.max(0, progressPct)).toFixed(1)}%`;
+        btnPlayPause.textContent = sessionRunning ? '⏸' : '▶';
+
+        document.querySelectorAll('#exerciseChips .pill-chip').forEach((c, idx) => {
+          c.classList.toggle('is-selected', idx === exIndex);
+        });
+
+        renderDashesAndJoints();
+      }
+
+      function enterPhase(newPhase) {
+        const ex = DEMO_EXERCISES[exIndex];
+        phase = newPhase;
+        spokenFlags = {};
+
+        if (newPhase === 'ready') {
+          phaseTotalSec = 8;
+          phaseRemSec = 8;
+          trainer.setExercise(ex.id);
+          voice.preloadExerciseClips(ex.id);
+          if (sessionRunning) {
+            voice.speakClip(`setup-${ex.id}`);
+          }
+        } else if (newPhase === 'work') {
+          phaseTotalSec = ex.holdSec;
+          phaseRemSec = ex.holdSec;
+          trainer.setExercise(ex.id);
+          if (sessionRunning) {
+            music.playCueChime('start');
+          }
+        } else if (newPhase === 'rest') {
+          phaseTotalSec = 7;
+          phaseRemSec = 7;
+          if (sessionRunning) {
+            music.playCueChime('switch');
+            voice.speakClip('rest-breathe');
+          }
+        }
+        syncDeckUI();
+      }
+
+      async function startGuidedSession() {
+        sessionRunning = true;
+        trainer.setPaused(false);
+        btnStartGuided.classList.add('is-running');
+        btnStartGuided.textContent = '● Live Hands-Free Studio Running (Auto-Voice + Auto-Ducking Music)';
+        if (music.currentTrackId !== 'off' && !music.isPlaying) {
+          music.play();
+        }
+        enterPhase('ready');
+      }
+
+      function togglePlayPause() {
+        if (!sessionRunning) {
+          startGuidedSession();
+        } else {
+          sessionRunning = false;
+          voice.stop();
+          music.stop();
+          btnStartGuided.classList.remove('is-running');
+          btnStartGuided.textContent = '🔊 Resume Hands-Free Demo (Voice + Music + 3D)';
+          syncDeckUI();
+        }
+      }
+
+      function selectExercise(idx, speakPreview = false) {
+        exIndex = (idx + DEMO_EXERCISES.length) % DEMO_EXERCISES.length;
+        const ex = DEMO_EXERCISES[exIndex];
+        trainer.setExercise(ex.id);
+        if (sessionRunning) {
+          enterPhase('ready');
+        } else {
+          phase = 'work';
+          phaseTotalSec = ex.holdSec;
+          phaseRemSec = ex.holdSec;
+          syncDeckUI();
+          if (speakPreview) {
+            voice.speakClip(`setup-${ex.id}`);
+          }
+        }
+      }
+
+      // Main 250ms high-precision hands-free session ticker
+      let lastTickMs = performance.now();
+      setInterval(() => {
+        const now = performance.now();
+        const dt = Math.min(0.5, (now - lastTickMs) / 1000);
+        lastTickMs = now;
+        if (!sessionRunning) return;
+
+        phaseRemSec -= dt;
+        totalElapsedSec += dt;
+        const ex = DEMO_EXERCISES[exIndex];
+
+        if (phase === 'ready' && phaseRemSec <= 3.3 && !spokenFlags.cd) {
+          spokenFlags.cd = true;
+          if (!voice.isSpeaking) {
+            voice.speakClip('countdown-321');
+          } else {
+            music.playCueChime('tick');
+          }
+        }
+
+        if (phase === 'work') {
+          if (phaseRemSec <= ex.holdSec - 2.2 && !spokenFlags.form) {
+            spokenFlags.form = true;
+            voice.speakClip(`form-${ex.id}`);
+          }
+          if (phaseRemSec <= 10.2 && phaseRemSec > 8.5 && !spokenFlags.ten && !voice.isSpeaking) {
+            spokenFlags.ten = true;
+            voice.speakClip('ten-seconds');
+          }
+        }
+
+        if (phaseRemSec <= 0) {
+          if (phase === 'ready') {
+            enterPhase('work');
+          } else if (phase === 'work') {
+            if (exIndex < DEMO_EXERCISES.length - 1) {
+              enterPhase('rest');
+            } else {
+              sessionRunning = false;
+              music.playCueChime('complete');
+              voice.speakClip('session-complete');
+              btnStartGuided.classList.remove('is-running');
+              btnStartGuided.textContent = '✓ Demo Complete — Tap to Replay Hands-Free Studio';
+              syncDeckUI();
+            }
+          } else if (phase === 'rest') {
+            exIndex = (exIndex + 1) % DEMO_EXERCISES.length;
+            enterPhase('ready');
+          }
+          return;
+        }
+
+        syncDeckUI();
+      }, 250);
+
+      // =====================================================================
+      // BIND UI CONTROLS & CHIPS
+      // =====================================================================
+      btnStartGuided.addEventListener('click', () => {
+        if (!sessionRunning) startGuidedSession();
+      });
+      btnPlayPause.addEventListener('click', togglePlayPause);
+      document.getElementById('btnPrevEx').addEventListener('click', () => selectExercise(exIndex - 1));
+      document.getElementById('btnNextEx').addEventListener('click', () => selectExercise(exIndex + 1));
+      coachAvatarWrap.addEventListener('click', () => {
+        const ex = DEMO_EXERCISES[exIndex];
+        voice.speakClip(`form-${ex.id}`);
+      });
+
+      // Floating 3D stage controls
+      const camModes = [
+        { id: 'studio', label: '3/4' },
+        { id: 'side', label: 'Side' },
+        { id: 'front', label: 'Front' },
+        { id: 'orbit', label: '360°' }
+      ];
+      let camIdx = 0;
+      const btnCamAngle = document.getElementById('btnCamAngle');
+      btnCamAngle.addEventListener('click', () => {
+        camIdx = (camIdx + 1) % camModes.length;
+        trainer.setCameraPreset(camModes[camIdx].id);
+        btnCamAngle.textContent = camModes[camIdx].label;
+        btnCamAngle.classList.toggle('is-on', camIdx > 0);
+      });
+
+      let slowMo = false;
+      const btnSpeed = document.getElementById('btnSpeed');
+      btnSpeed.addEventListener('click', () => {
+        slowMo = !slowMo;
+        trainer.setSpeed(slowMo ? 0.5 : 1.0);
+        btnSpeed.textContent = slowMo ? '0.5×' : '1×';
+        btnSpeed.classList.toggle('is-on', slowMo);
+      });
+
+      const btnAura = document.getElementById('btnAura');
+      btnAura.addEventListener('click', () => {
+        trainer.showMuscleHighlight = !trainer.showMuscleHighlight;
+        btnAura.classList.toggle('is-on', trainer.showMuscleHighlight);
+      });
+
+      // Exercise chips
+      const exChipsEl = document.getElementById('exerciseChips');
+      exChipsEl.innerHTML = DEMO_EXERCISES.map(
+        (ex, idx) =>
+          `<button type="button" class="pill-chip ${idx === 0 ? 'is-selected' : ''}" data-idx="${idx}">${ex.short}</button>`
+      ).join('');
+      exChipsEl.querySelectorAll('.pill-chip').forEach((btn) => {
+        btn.addEventListener('click', () => selectExercise(Number(btn.dataset.idx)));
+      });
+
+      // Coach Voice selection sync across Tab 1 & Tab 2
+      function selectCoach(coachId, audition = true) {
+        voice.setCoach(coachId);
+        const profile = voice.coaches.find((c) => c.id === coachId);
+        document.getElementById('activeCoachLabel').textContent = profile ? profile.name : 'Voice Off';
+
+        document.querySelectorAll('[data-coach-id]').forEach((el) => {
+          el.classList.toggle('is-selected', el.dataset.coachId === coachId);
+        });
+
+        if (audition && coachId !== 'off') {
+          const ex = DEMO_EXERCISES[exIndex];
+          voice.speakClip(`form-${ex.id}`);
+        }
+      }
+
+      const quickCoachEl = document.getElementById('quickCoachChips');
+      quickCoachEl.innerHTML = [
+        ...voice.coaches.map(
+          (c) =>
+            `<button type="button" class="pill-chip ${c.id === 'andrew' ? 'is-selected' : ''}" data-coach-id="${c.id}">🗣 ${c.name}</button>`
+        ),
+        `<button type="button" class="pill-chip" data-coach-id="off">Mute Voice</button>`
+      ].join('');
+      quickCoachEl.querySelectorAll('[data-coach-id]').forEach((btn) => {
+        btn.addEventListener('click', () => selectCoach(btn.dataset.coachId, true));
+      });
+
+      // Music track selection sync across Tab 1 & Tab 2
+      function selectMusicTrack(trackId) {
+        if (trackId === 'off') {
+          music.setTrack('off');
+        } else {
+          music.play(trackId);
+        }
+        document.querySelectorAll('[data-track-id]').forEach((el) => {
+          el.classList.toggle('is-selected', el.dataset.trackId === trackId);
+        });
+      }
+
+      const quickMusicEl = document.getElementById('quickMusicChips');
+      quickMusicEl.innerHTML = [
+        ...music.tracks.map(
+          (t) =>
+            `<button type="button" class="pill-chip ${t.id === 'sunrise-chillhouse' ? 'is-selected' : ''}" data-track-id="${t.id}">🎵 ${t.name} (${t.bpm})</button>`
+        ),
+        `<button type="button" class="pill-chip" data-track-id="off">Mute Music</button>`
+      ].join('');
+      quickMusicEl.querySelectorAll('[data-track-id]').forEach((btn) => {
+        btn.addEventListener('click', () => selectMusicTrack(btn.dataset.trackId));
+      });
+
+      // =====================================================================
+      // TAB 2: AUDIO LAB POPULATION & SPECTRUM VISUALIZER
+      // =====================================================================
+      const audioLabTracksEl = document.getElementById('audioLabTracks');
+      audioLabTracksEl.innerHTML = [
+        ...music.tracks.map(
+          (t) => `
+          <button type="button" class="track-row-btn ${t.id === 'sunrise-chillhouse' ? 'is-selected' : ''}" data-track-id="${t.id}">
+            <div>
+              <div class="track-row-name">▶ ${t.name}</div>
+              <div class="track-row-vibe">${t.vibe}</div>
+            </div>
+            <span class="bpm-tag">${t.bpm} BPM</span>
+          </button>`
+        ),
+        `<button type="button" class="track-row-btn" data-track-id="off">
+          <div>
+            <div class="track-row-name">⏹ Stop Background Music</div>
+            <div class="track-row-vibe">Silence background audio bus</div>
+          </div>
+          <span class="bpm-tag">OFF</span>
+        </button>`
+      ].join('');
+      audioLabTracksEl.querySelectorAll('[data-track-id]').forEach((btn) => {
+        btn.addEventListener('click', () => selectMusicTrack(btn.dataset.trackId));
+      });
+
+      const volSlider = document.getElementById('musicVolSlider');
+      volSlider.addEventListener('input', () => {
+        const v = Number(volSlider.value);
+        document.getElementById('musicVolVal').textContent = `${v}%`;
+        music.setVolume(v / 100);
+      });
+
+      const coachCardsEl = document.getElementById('coachSelectCards');
+      coachCardsEl.innerHTML = voice.coaches
+        .map(
+          (c) => `
+        <button type="button" class="coach-select-card ${c.id === 'andrew' ? 'is-selected' : ''}" data-coach-id="${c.id}">
+          <div class="coach-card-name">${c.name.replace('Coach ', '')}</div>
+          <div class="coach-card-sub">${c.accent}</div>
+        </button>`
+        )
+        .join('');
+      coachCardsEl.querySelectorAll('[data-coach-id]').forEach((btn) => {
+        btn.addEventListener('click', () => selectCoach(btn.dataset.coachId, true));
+      });
+
+      const SAMPLE_CUES = [
+        { id: 'welcome-demo', label: '👋 Studio Welcome' },
+        { id: 'setup-seated-neck-stretch', label: '🧘 Neck Setup Cue' },
+        { id: 'countdown-321', label: '⏱ "3, 2, 1, Begin"' },
+        { id: 'form-cat-cow-wave', label: '🌊 Cat-Cow Breath' },
+        { id: 'form-hip-flexor-lunge', label: '🦵 Hip Flexor Form' },
+        { id: 'switch-sides', label: '🔄 "Switch Sides"' },
+        { id: 'rest-breathe', label: '💨 "Rest & Breathe"' },
+        { id: 'session-complete', label: '🏆 Session Complete' }
+      ];
+      const cueGridEl = document.getElementById('cueAuditionGrid');
+      cueGridEl.innerHTML = SAMPLE_CUES.map(
+        (c) => `<button type="button" class="cue-btn" data-clip="${c.id}">${c.label}</button>`
+      ).join('');
+      cueGridEl.querySelectorAll('[data-clip]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (!music.isPlaying && music.currentTrackId !== 'off') {
+            music.play();
+          }
+          voice.speakClip(btn.dataset.clip);
+        });
+      });
+
+      // 24-bar Spectrum Canvas Loop
+      const specCanvas = document.getElementById('spectrumCanvas');
+      const specCtx = specCanvas.getContext('2d');
+      function drawSpectrum() {
+        const w = specCanvas.width;
+        const h = specCanvas.height;
+        specCtx.clearRect(0, 0, w, h);
+
+        const bars = music.getSpectrumBars(28);
+        const gap = 4;
+        const bw = (w - gap * (bars.length + 1)) / bars.length;
+
+        for (let i = 0; i < bars.length; i++) {
+          const val = music.isPlaying ? Math.max(0.06, bars[i]) : 0.05;
+          const bh = val * (h - 22);
+          const x = gap + i * (bw + gap);
+          const y = h - 10 - bh;
+          specCtx.fillStyle = music.isDucked ? '#f59e0b' : '#38bdf8';
+          specCtx.beginPath();
+          specCtx.roundRect(x, y, bw, bh, 3);
+          specCtx.fill();
+        }
+
+        specCtx.fillStyle = '#94a3b8';
+        specCtx.font = '600 11px system-ui, sans-serif';
+        specCtx.fillText(
+          music.isDucked
+            ? 'VOICE ACTIVE · MUSIC AUTO-DUCKED TO 26% (-11.7 dB + 2.7kHz EQ)'
+            : music.isPlaying
+            ? 'STEREO MASTER LOOP · 44.1 kHz GAPLESS WEB AUDIO'
+            : 'TAP ANY TRACK BELOW TO START STUDIO AUDIO',
+          10,
+          15
+        );
+        requestAnimationFrame(drawSpectrum);
+      }
+      requestAnimationFrame(drawSpectrum);
+
+      // =====================================================================
+      // TAB 3: VISUAL & OBJECTIVE MOBILITY TESTS
+      // =====================================================================
+      const testChipsEl = document.getElementById('testCategoryChips');
+      const testMountEl = document.getElementById('visualTestMount');
+      const summaryRowsEl = document.getElementById('objectiveSummaryRows');
+
+      function updateObjectiveSummary() {
+        summaryRowsEl.innerHTML = visualTests.tests
+          .map((t) => {
+            const lv = visualTests.selections[t.id] || 2;
+            const m = t.milestones.find((x) => x.level === lv);
+            return `<div class="summary-row">
+              <span><strong>${t.title.split(' ').slice(0, 2).join(' ')}</strong></span>
+              <span style="color:var(--brand);font-weight:700">${m.badge} (${lv}/5)</span>
+            </div>`;
+          })
+          .join('');
+      }
+
+      visualTests.onSelectionChange = () => updateObjectiveSummary();
+
+      function renderVisualTestsTab(testId = visualTests.currentTestId) {
+        testChipsEl.innerHTML = visualTests.tests
+          .map(
+            (t) =>
+              `<button type="button" class="pill-chip ${
+                t.id === testId ? 'is-selected' : ''
+              }" data-testid="${t.id}">${t.title}</button>`
+          )
+          .join('');
+        testChipsEl.querySelectorAll('[data-testid]').forEach((btn) => {
+          btn.addEventListener('click', () => renderVisualTestsTab(btn.dataset.testid));
+        });
+        visualTests.renderInto(testMountEl, testId);
+        updateObjectiveSummary();
+      }
+
+      // Top Mode Tab Switching
+      document.querySelectorAll('.mode-tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const target = tab.dataset.tab;
+          document.querySelectorAll('.mode-tab').forEach((t) => t.classList.toggle('is-active', t === tab));
+          document.getElementById('pane-studio').classList.toggle('is-active', target === 'studio');
+          document.getElementById('pane-audio').classList.toggle('is-active', target === 'audio');
+          document.getElementById('pane-tests').classList.toggle('is-active', target === 'tests');
+          trainer.setTabActive(target === 'studio');
+          if (target === 'tests') {
+            renderVisualTestsTab();
+          }
+        });
+      });
+
+      // Initial Visual Tests & Deck UI paint
+      renderVisualTestsTab();
+      syncDeckUI();
+    })();
+  </script>
+</body>
+</html>

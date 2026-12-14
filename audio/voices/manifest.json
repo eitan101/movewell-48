@@ -1,0 +1,42 @@
+{
+  "coaches": {
+    "andrew": {
+      "voice": "en-US-AndrewNeural",
+      "rate": "-4%",
+      "pitch": "-1Hz",
+      "label": "Coach Andrew (Warm Studio Male)"
+    },
+    "emma": {
+      "voice": "en-US-EmmaNeural",
+      "rate": "-4%",
+      "pitch": "+0Hz",
+      "label": "Coach Emma (Encouraging Studio Female)"
+    },
+    "ryan": {
+      "voice": "en-GB-RyanNeural",
+      "rate": "-5%",
+      "pitch": "-1Hz",
+      "label": "Coach Ryan (Calm UK Physio)"
+    }
+  },
+  "clips": {
+    "welcome-demo": "Welcome to your mobility studio. Take a calm breath in, relax your shoulders, and let's get moving.",
+    "countdown-321": "Three... two... one... begin.",
+    "switch-sides": "Halfway there. Smoothly switch sides, and keep your breathing slow and steady.",
+    "rest-breathe": "Nice work. Ease out of the stretch, relax your shoulders, and take two slow breaths before our next move.",
+    "ten-seconds": "Last ten seconds. Exhale softly and let go of any extra tension.",
+    "session-complete": "Session complete. Fantastic job taking care of your joints today.",
+    "setup-seated-neck-stretch": "Get ready for Seated Side Neck Stretch. Sit tall cross-legged on the mat, extend your left arm out, and rest your right hand lightly over your head.",
+    "form-seated-neck-stretch": "Gently tilt your right ear toward your shoulder. Reach long through your opposite fingertips, and exhale slowly.",
+    "setup-cat-cow-wave": "Next up, Cat-Cow Spinal Wave. Come onto hands and knees, with wrists under shoulders and knees right under your hips.",
+    "form-cat-cow-wave": "Inhale as you lift your chest and tailbone. Then exhale as you press the mat away and round your mid-back.",
+    "setup-open-book-rotation": "Get ready for Thoracic Open Book. Lie on your side with knees stacked at ninety degrees and palms together in front of your chest.",
+    "form-open-book-rotation": "Sweep your top arm open in a wide arc across your chest. Follow your hand with your gaze while keeping both knees grounded.",
+    "setup-hip-flexor-lunge": "Up next, Kneeling Hip Flexor Reach. Step into a half-kneeling lunge with your back knee cushioned on the mat.",
+    "form-hip-flexor-lunge": "Tuck your tailbone gently under, glide your hips forward, and reach your back-side arm tall overhead.",
+    "setup-hip-90-90-switches": "Prepare for Ninety-Ninety Hip Switches. Sit tall on the mat with knees bent wide and hands propped lightly behind your hips.",
+    "form-hip-90-90-switches": "Keep your spine tall as you open your knees wide through center and rotate smoothly over to the other side.",
+    "setup-forward-fold-reach": "Next move, Standing Forward Fold. Stand tall on the mat with feet hip-width apart and keep a soft micro-bend in your knees.",
+    "form-forward-fold-reach": "Hinge smoothly from your hips and let your upper body and arms hang heavy toward the floor. Breathe into the back of your legs."
+  }
+}
