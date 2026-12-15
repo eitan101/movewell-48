@@ -807,63 +807,18 @@
 
         case 'forward-fold-reach':
         default: {
-          // Move 6: Standing Forward Fold Decompression
+          // Move 6: Standing Forward Fold Decompression (CoM-balanced posterior hip shift + flat soles!)
           const s = this._sample(t, 5.6, [
             { at: 0.0, p: { hipP: 0, spP: 0, knee: 4 }, cue: 'Stand tall · Soften knees slightly' },
-            { at: 0.38, p: { hipP: 96, spP: 34, knee: 10 }, cue: 'Hinge from hips · Let arms hang toward mat' },
-            { at: 0.70, p: { hipP: 102, spP: 36, knee: 8 }, cue: 'Exhale · Feel hamstrings & lower back lengthen' },
+            { at: 0.38, p: { hipP: 92, spP: 34, knee: 10 }, cue: 'Hinge from hips · Counter-shift pelvis over heels' },
+            { at: 0.70, p: { hipP: 98, spP: 36, knee: 8 }, cue: 'Exhale · Feel hamstrings & lower back lengthen' },
             { at: 1.0, p: { hipP: 0, spP: 0, knee: 4 }, cue: 'Drive through heels · Roll smoothly upright' }
           ]);
 
-          this.bones.Hips.position.set(0, 0.94, -0.04);
-          this.rotateChar('Hips', s.p.hipP, 0, 0);
-          this.rotateChar('Spine', s.p.spP * 0.40, 0, 0);
-          this.rotateChar('Spine1', s.p.spP * 0.35, 0, 0);
-          this.rotateChar('Spine2', s.p.spP * 0.25, 0, 0);
-          this.rotateChar('Neck', 10, 0, 0);
+          this.solveBalancedForwardFold(s.p.hipP, s.p.spP, s.p.knee, 0, 8);
 
-          const thighBack = -s.p.hipP - s.p.knee * 0.5;
-          this.rotateChar('LeftUpLeg', thighBack, 0, 3);
-          this.rotateChar('LeftLeg', s.p.knee, 0, 0);
-          this.rotateChar('LeftFoot', -s.p.knee * 0.5, 0, 0);
-
-          this.rotateChar('RightUpLeg', thighBack, 0, -3);
-          this.rotateChar('RightLeg', s.p.knee, 0, 0);
-          this.rotateChar('RightFoot', -s.p.knee * 0.5, 0, 0);
-
-          const totalPitch = s.p.hipP + s.p.spP;
-          const blend = Math.min(1, totalPitch / 45);
-          if (blend < 0.05) {
-            this.swingChar('LeftArm', [1, 0, 0], [0.22, -0.97, 0.04], 0);
-            this.swingChar('RightArm', [-1, 0, 0], [-0.22, -0.97, 0.04], 0);
-          } else {
-            const alpha = 90 - totalPitch;
-            this.rotateCharSeq('LeftArm', [
-              ['x', alpha],
-              ['y', -86 * blend],
-              ['z', -76 * (1 - blend)]
-            ]);
-            this.rotateCharSeq('RightArm', [
-              ['x', alpha],
-              ['y', 86 * blend],
-              ['z', 76 * (1 - blend)]
-            ]);
-          }
-          this.poseForearm('Left', 6, 0);
-          this.poseForearm('Right', 6, 0);
-          this.setFingerCurl('Left', 8);
-          this.setFingerCurl('Right', 8);
-
-          // Lock both sneaker soles cleanly onto top of mat!
-          this.groundLowestToMat([
-            ['LeftToeBase', 0.036],
-            ['RightToeBase', 0.036],
-            ['LeftFoot', 0.075],
-            ['RightFoot', 0.075]
-          ]);
-
-          cam = [1.92, 0.98, 1.68];
-          target = [0, 0.62, 0.04];
+          cam = [2.15, 1.02, 1.78];
+          target = [0, 0.64, 0.0];
           matRotY = deg(-12);
           focusBone = 'Hips';
           cue = s.cue;
@@ -914,6 +869,310 @@
       }
     }
 
+    /**
+     * Winter 14-Segment Anthropometric Whole-Body Center of Mass (CoM) in World Space.
+     */
+    computeBodyCoM(outVec) {
+      this.characterRoot.updateMatrixWorld(true);
+      const com = outVec || new THREE.Vector3();
+      com.set(0, 0, 0);
+      const va = new THREE.Vector3();
+      const vb = new THREE.Vector3();
+      const addMid = (b1, b2, w) => {
+        if (!this.bones[b1] || !this.bones[b2]) return;
+        this.bones[b1].getWorldPosition(va);
+        this.bones[b2].getWorldPosition(vb);
+        com.x += 0.5 * (va.x + vb.x) * w;
+        com.y += 0.5 * (va.y + vb.y) * w;
+        com.z += 0.5 * (va.z + vb.z) * w;
+      };
+      addMid('Neck', 'Head', 0.081);
+      addMid('Spine1', 'Spine2', 0.225);
+      addMid('Hips', 'Spine', 0.130);
+      addMid('Hips', 'Hips', 0.142);
+      addMid('LeftArm', 'LeftForeArm', 0.028);
+      addMid('RightArm', 'RightForeArm', 0.028);
+      addMid('LeftForeArm', 'LeftHand', 0.022);
+      addMid('RightForeArm', 'RightHand', 0.022);
+      addMid('LeftUpLeg', 'LeftLeg', 0.100);
+      addMid('RightUpLeg', 'RightLeg', 0.100);
+      addMid('LeftLeg', 'LeftFoot', 0.0465);
+      addMid('RightLeg', 'RightFoot', 0.0465);
+      addMid('LeftFoot', 'LeftToeBase', 0.0145);
+      addMid('RightFoot', 'RightToeBase', 0.0145);
+      return com;
+    }
+
+    _poseStandingFoldAt(hipP, spP, kneeDeg, wristExt, curl, shinLean) {
+      this.resetPose();
+      this.rotateChar('Hips', hipP, 0, 0);
+      this.rotateChar('Spine', spP * 0.40, 0, 0);
+      this.rotateChar('Spine1', spP * 0.35, 0, 0);
+      this.rotateChar('Spine2', spP * 0.25, 0, 0);
+      this.rotateChar('Neck', 12, 0, 0);
+
+      // Exact flat-sole constraint: hipP + upLegRx + kneeDeg + footRx === 0°!
+      const upLegRx = shinLean - kneeDeg - hipP;
+      const footRx = -shinLean;
+      this.rotateChar('LeftUpLeg', upLegRx, 0, 2);
+      this.rotateChar('LeftLeg', kneeDeg, 0, 0);
+      this.rotateChar('LeftFoot', footRx, 0, 0);
+
+      this.rotateChar('RightUpLeg', upLegRx, 0, -2);
+      this.rotateChar('RightLeg', kneeDeg, 0, 0);
+      this.rotateChar('RightFoot', footRx, 0, 0);
+
+      const totalPitch = hipP + spP;
+      const blend = Math.min(1, totalPitch / 45);
+      if (blend < 0.05) {
+        this.swingChar('LeftArm', [1, 0, 0], [0.22, -0.97, 0.04], 0);
+        this.swingChar('RightArm', [-1, 0, 0], [-0.22, -0.97, 0.04], 0);
+      } else {
+        const alpha = 90 - totalPitch;
+        this.rotateCharSeq('LeftArm', [
+          ['x', alpha],
+          ['y', -87 * blend],
+          ['z', -76 * (1 - blend)]
+        ]);
+        this.rotateCharSeq('RightArm', [
+          ['x', alpha],
+          ['y', 87 * blend],
+          ['z', 76 * (1 - blend)]
+        ]);
+      }
+      this.poseForearm('Left', 2, 0);
+      this.poseForearm('Right', 2, 0);
+      this.poseWrist('Left', 0, wristExt, 0);
+      this.poseWrist('Right', 0, wristExt, 0);
+      this.setFingerCurl('Left', curl);
+      this.setFingerCurl('Right', curl);
+    }
+
+    /**
+     * Closed-Loop Static-Equilibrium Standing Forward Fold Solver:
+     * Binary-searches ankle/shin angle so Whole-Body CoM.z === MidFoot.z (zero forward tipping!)
+     * while keeping both sneaker soles 100% flat on MAT_TOP_Y = 0.017 m.
+     */
+    solveBalancedForwardFold(hipP, spP, kneeDeg, wristExt, curl) {
+      let lo = -35;
+      let hi = 35;
+      const pFoot = new THREE.Vector3();
+      const pToe = new THREE.Vector3();
+      const com = new THREE.Vector3();
+      for (let i = 0; i < 18; i++) {
+        const sl = 0.5 * (lo + hi);
+        this._poseStandingFoldAt(hipP, spP, kneeDeg, wristExt, curl, sl);
+        this.computeBodyCoM(com);
+        this.bones.LeftFoot.getWorldPosition(pFoot);
+        this.bones.LeftToeBase.getWorldPosition(pToe);
+        const midFootZ = 0.45 * pFoot.z + 0.55 * pToe.z;
+        if (com.z > midFootZ) hi = sl;
+        else lo = sl;
+      }
+      this.bones.LeftFoot.getWorldPosition(pFoot);
+      this.bones.LeftToeBase.getWorldPosition(pToe);
+      const mfZ = 0.45 * pFoot.z + 0.55 * pToe.z;
+      this.characterRoot.position.z -= mfZ;
+      this.groundLowestToMat([
+        ['LeftFoot', 0.076],
+        ['RightFoot', 0.076],
+        ['LeftToeBase', 0.036],
+        ['RightToeBase', 0.036]
+      ]);
+      return 0.5 * (lo + hi);
+    }
+
+    /**
+     * Closed-Loop Static-Equilibrium Squat Solver:
+     * Dorsiflexes ankles (knees over toes) and leans torso forward so Whole-Body CoM.z === MidFoot.z
+     * while keeping both heels and toes 100% flat on MAT_TOP_Y = 0.017 m!
+     */
+    solveBalancedSquat(hipP, spP, kneeDeg, armElevDeg) {
+      let lo = -15;
+      let hi = 52;
+      const pFoot = new THREE.Vector3();
+      const pToe = new THREE.Vector3();
+      const com = new THREE.Vector3();
+      const chestP = hipP + spP;
+      const armRad = deg(armElevDeg - 90 + chestP);
+
+      for (let i = 0; i < 18; i++) {
+        const sl = 0.5 * (lo + hi);
+        this.resetPose();
+        this.rotateChar('Hips', hipP, 0, 0);
+        this.rotateChar('Spine', spP * 0.5, 0, 0);
+        this.rotateChar('Spine1', spP * 0.5, 0, 0);
+        this.rotateChar('Neck', -hipP * 0.45, 0, 0);
+        this.rotateChar('Head', -hipP * 0.40, 0, 0);
+
+        const upLegRx = sl - kneeDeg - hipP;
+        const footRx = -sl;
+        this.rotateChar('LeftUpLeg', upLegRx, 8, 6);
+        this.rotateChar('LeftLeg', kneeDeg, 0, 0);
+        this.rotateChar('LeftFoot', footRx, 0, 0);
+
+        this.rotateChar('RightUpLeg', upLegRx, -8, -6);
+        this.rotateChar('RightLeg', kneeDeg, 0, 0);
+        this.rotateChar('RightFoot', footRx, 0, 0);
+
+        this.swingChar('LeftArm', [1, 0, 0], [0.16, Math.sin(armRad), Math.cos(armRad)], 0);
+        this.swingChar('RightArm', [-1, 0, 0], [-0.16, Math.sin(armRad), Math.cos(armRad)], 0);
+        this.poseForearm('Left', 10, 0);
+        this.poseForearm('Right', 10, 0);
+        this.setFingerCurl('Left', 8);
+        this.setFingerCurl('Right', 8);
+
+        this.computeBodyCoM(com);
+        this.bones.LeftFoot.getWorldPosition(pFoot);
+        this.bones.LeftToeBase.getWorldPosition(pToe);
+        const midFootZ = 0.45 * pFoot.z + 0.55 * pToe.z;
+        if (com.z > midFootZ) hi = sl;
+        else lo = sl;
+      }
+
+      this.bones.LeftFoot.getWorldPosition(pFoot);
+      this.bones.LeftToeBase.getWorldPosition(pToe);
+      const mfZ = 0.45 * pFoot.z + 0.55 * pToe.z;
+      this.characterRoot.position.z -= mfZ;
+      this.groundLowestToMat([
+        ['LeftFoot', 0.076],
+        ['RightFoot', 0.076],
+        ['LeftToeBase', 0.036],
+        ['RightToeBase', 0.036]
+      ]);
+      return 0.5 * (lo + hi);
+    }
+
+    /**
+     * Exact 3D Bounding-Box Screen-Projection Auto-Framer:
+     * Guarantees 100% of the athlete's body (head/hair/elbows/hands/feet) AND all 4 corners
+     * of the cyan yoga mat (+ wall prop when visible) fit unclipped inside the card with clean margins.
+     */
+    _autoFrameFullBodyAndMat(camDirArr, opts = {}) {
+      this.scene.updateMatrixWorld(true);
+      const pts = [];
+      const addLocalPt = (obj, x, y, z) => {
+        const v = new THREE.Vector3(x, y, z);
+        v.applyMatrix4(obj.matrixWorld);
+        pts.push(v);
+      };
+
+      // 1. All 8 corners of the cyan yoga mat (0.788m x 1.928m)
+      if (this.yogaMat && this.yogaMat.visible) {
+        for (const sx of [-0.40, 0.40]) {
+          for (const sy of [0.0, 0.02]) {
+            for (const sz of [-0.97, 0.97]) {
+              addLocalPt(this.yogaMat, sx, sy, sz);
+            }
+          }
+        }
+      }
+
+      // 2. Wall prop bounds if visible
+      if (this._testWall && this._testWall.visible) {
+        for (const sx of [-0.32, 0.32]) {
+          for (const sy of [0.0, 0.96]) {
+            for (const sz of [-0.03, 0.03]) {
+              addLocalPt(this._testWall, sx, sy, sz);
+            }
+          }
+        }
+      }
+
+      // 3. Full skeleton + anatomical surface padding (hair crown, nose, elbows, fingertips, glutes, sneakers)
+      const bp = new THREE.Vector3();
+      const padMap = {
+        Head: [0.11, 0.18, 0.12],
+        Hips: [0.16, 0.13, 0.16],
+        LeftForeArm: [0.07, 0.08, 0.07],
+        RightForeArm: [0.07, 0.08, 0.07],
+        LeftHand: [0.06, 0.06, 0.06],
+        RightHand: [0.06, 0.06, 0.06],
+        LeftHandMiddle3: [0.04, 0.04, 0.04],
+        RightHandMiddle3: [0.04, 0.04, 0.04],
+        LeftLeg: [0.07, 0.07, 0.07],
+        RightLeg: [0.07, 0.07, 0.07],
+        LeftFoot: [0.07, 0.06, 0.08],
+        RightFoot: [0.07, 0.06, 0.08],
+        LeftToeBase: [0.07, 0.04, 0.09],
+        RightToeBase: [0.07, 0.04, 0.09]
+      };
+      for (const name in this.bones) {
+        this.bones[name].getWorldPosition(bp);
+        pts.push(bp.clone());
+        const pad = padMap[name];
+        if (pad) {
+          for (const dx of [-pad[0], pad[0]]) {
+            for (const dy of [-pad[1] * 0.4, pad[1]]) {
+              for (const dz of [-pad[2], pad[2]]) {
+                pts.push(new THREE.Vector3(bp.x + dx, bp.y + dy, bp.z + dz));
+              }
+            }
+          }
+        }
+      }
+
+      const target = new THREE.Vector3();
+      for (let i = 0; i < pts.length; i++) target.add(pts[i]);
+      target.multiplyScalar(1 / Math.max(1, pts.length));
+
+      const camDir = new THREE.Vector3(camDirArr[0], camDirArr[1], camDirArr[2]).normalize();
+      let dist = 3.8;
+      const wantCX = opts.centerX ?? 0.0;
+      const wantCY = opts.centerY ?? -0.05; // extra top clearance under step & tag pills
+      const maxSpanX = opts.maxSpanX ?? 1.74;
+      const maxSpanY = opts.maxSpanY ?? 1.66;
+
+      const proj = new THREE.Vector3();
+      const camRight = new THREE.Vector3();
+      const camUp = new THREE.Vector3();
+
+      for (let iter = 0; iter < 10; iter++) {
+        this.camera.position.copy(target).addScaledVector(camDir, dist);
+        this.camera.lookAt(target);
+        this.camera.updateMatrixWorld(true);
+
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minY = Infinity;
+        let maxY = -Infinity;
+        for (let i = 0; i < pts.length; i++) {
+          proj.copy(pts[i]).project(this.camera);
+          if (proj.x < minX) minX = proj.x;
+          if (proj.x > maxX) maxX = proj.x;
+          if (proj.y < minY) minY = proj.y;
+          if (proj.y > maxY) maxY = proj.y;
+        }
+
+        const midX = 0.5 * (minX + maxX);
+        const midY = 0.5 * (minY + maxY);
+        const spanX = Math.max(0.05, maxX - minX);
+        const spanY = Math.max(0.05, maxY - minY);
+
+        const halfH = dist * Math.tan(deg(this.camera.fov * 0.5));
+        const halfW = halfH * this.camera.aspect;
+        this.camera.matrixWorld.extractBasis(camRight, camUp, proj);
+
+        target.addScaledVector(camRight, (midX - wantCX) * halfW * 0.9);
+        target.addScaledVector(camUp, (midY - wantCY) * halfH * 0.9);
+
+        const scale = Math.max(spanX / maxSpanX, spanY / maxSpanY);
+        dist *= Math.pow(scale, 0.92);
+      }
+
+      this.camera.position.copy(target).addScaledVector(camDir, dist);
+      this.camera.lookAt(target);
+      this.camera.updateMatrixWorld(true);
+    }
+
+    _projectWorldToCanvas(worldVec, cw, ch) {
+      const p = worldVec.clone().project(this.camera);
+      return {
+        x: (p.x * 0.5 + 0.5) * cw,
+        y: (-p.y * 0.5 + 0.5) * ch
+      };
+    }
+
     renderObjectiveTestMilestone(testId, level, targetCanvas) {
       if (!this.isReady || !targetCanvas) return false;
       const key = `${testId}:${level}`;
@@ -930,11 +1189,18 @@
       const ctx2d = targetCanvas.getContext('2d');
       ctx2d.clearRect(0, 0, cw, ch);
       ctx2d.drawImage(cached, 0, 0, cw, ch);
+      targetCanvas._overlayMeta = cached._overlayMeta;
       return true;
     }
 
     _renderMilestoneDirect(testId, level, targetCanvas) {
       const savedEx = this.currentExerciseId;
+      const cw = targetCanvas.width || 440;
+      const ch = targetCanvas.height || 390;
+      this.renderer.setSize(cw, ch, false);
+      this.camera.aspect = cw / ch;
+      this.camera.updateProjectionMatrix();
+
       this.resetPose();
       this.focusAura.visible = false;
       this.yogaMat.visible = true;
@@ -943,7 +1209,7 @@
       if (!this._testWall) {
         const wallGroup = new THREE.Group();
         const panel = new THREE.Mesh(
-          new THREE.BoxGeometry(0.68, 1.15, 0.035),
+          new THREE.BoxGeometry(0.60, 0.94, 0.032),
           new THREE.MeshStandardMaterial({
             color: 0xdbeafe,
             roughness: 0.35,
@@ -951,12 +1217,12 @@
             opacity: 0.72
           })
         );
-        panel.position.set(0, 0.575, 0);
+        panel.position.set(0, 0.47, 0);
         const edge = new THREE.Mesh(
-          new THREE.BoxGeometry(0.70, 1.16, 0.012),
+          new THREE.BoxGeometry(0.62, 0.95, 0.012),
           new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.5 })
         );
-        edge.position.set(0, 0.58, -0.018);
+        edge.position.set(0, 0.475, -0.016);
         wallGroup.add(panel, edge);
         wallGroup.visible = false;
         this.scene.add(wallGroup);
@@ -964,85 +1230,59 @@
       }
       this._testWall.visible = false;
 
-      let cam = [1.85, 0.96, 1.55];
-      let target = [0, 0.66, 0.04];
+      let overlayMeta = { testId, level };
 
       if (testId === 'forward-fold') {
-        const cfg = {
-          1: { hipP: 64, spP: 34, knee: 3, py: 0.95, wristExt: 0, curl: 6 },
-          2: { hipP: 90, spP: 34, knee: 56, py: 0.84, wristExt: 0, curl: 4 },
-          3: { hipP: 103, spP: 36, knee: 3, py: 0.94, wristExt: 0, curl: 3 },
-          4: { hipP: 115, spP: 36, knee: 2, py: 0.94, wristExt: 0, curl: 80 },
-          5: { hipP: 124, spP: 38, knee: 2, py: 0.94, wristExt: 84, curl: 2 }
+        // Nested 2D Solver:
+        // Outer loop hits exact hand landmark height on mat; inner loop balances Whole-Body CoM over Mid-Foot!
+        const spec = {
+          1: { spP: 30, knee: 2, wristExt: 0, curl: 6, bone: 'LeftHandMiddle3', targetY: 0.33 },
+          2: { spP: 36, knee: 54, wristExt: 0, curl: 4, bone: 'LeftHandMiddle3', targetY: 0.042 },
+          3: { spP: 38, knee: 2, wristExt: 0, curl: 3, bone: 'LeftHandMiddle3', targetY: 0.042 },
+          4: { spP: 40, knee: 2, wristExt: 0, curl: 84, bone: 'LeftHandMiddle2', targetY: 0.034 },
+          5: { spP: 42, knee: 2, wristExt: 88, curl: 2, bone: 'LeftHand', targetY: 0.039 }
         }[level];
 
-        this.bones.Hips.position.set(0, cfg.py, -0.06);
-        this.rotateChar('Hips', cfg.hipP, 0, 0);
-        this.rotateChar('Spine', cfg.spP * 0.40, 0, 0);
-        this.rotateChar('Spine1', cfg.spP * 0.35, 0, 0);
-        this.rotateChar('Spine2', cfg.spP * 0.25, 0, 0);
-        this.rotateChar('Neck', 14, 0, 0);
+        let hLo = 40;
+        let hHi = 135;
+        const bPos = new THREE.Vector3();
+        for (let k = 0; k < 15; k++) {
+          const hp = 0.5 * (hLo + hHi);
+          this.solveBalancedForwardFold(hp, spec.spP, spec.knee, spec.wristExt, spec.curl);
+          this.bones[spec.bone].getWorldPosition(bPos);
+          if (bPos.y > spec.targetY) hLo = hp;
+          else hHi = hp;
+        }
+        this.solveBalancedForwardFold(0.5 * (hLo + hHi), spec.spP, spec.knee, spec.wristExt, spec.curl);
 
-        const thighBack = -cfg.hipP - cfg.knee * 0.48;
-        this.rotateChar('LeftUpLeg', thighBack, 0, 2);
-        this.rotateChar('LeftLeg', cfg.knee, 0, 0);
-        this.rotateChar('RightUpLeg', thighBack, 0, -2);
-        this.rotateChar('RightLeg', cfg.knee, 0, 0);
+        this._autoFrameFullBodyAndMat([1.0, 0.24, 0.22], { maxSpanX: 1.76, maxSpanY: 1.66 });
 
-        const totalPitch = cfg.hipP + cfg.spP;
-        const alpha = 90 - totalPitch;
-        this.rotateCharSeq('LeftArm', [
-          ['x', alpha],
-          ['y', -87]
-        ]);
-        this.rotateCharSeq('RightArm', [
-          ['x', alpha],
-          ['y', 87]
-        ]);
-        this.poseForearm('Left', 2, 0);
-        this.poseForearm('Right', 2, 0);
-        this.poseWrist('Left', 0, cfg.wristExt, 0);
-        this.poseWrist('Right', 0, cfg.wristExt, 0);
-        this.setFingerCurl('Left', cfg.curl);
-        this.setFingerCurl('Right', cfg.curl);
-
-        this.groundLowestToMat([
-          ['LeftToeBase', 0.036],
-          ['RightToeBase', 0.036]
-        ]);
-
-        cam = [2.52, 0.78, 0.46];
-        target = [0.02, 0.53, 0.0];
+        const handW = this.getBoneWorldPos(spec.bone, new THREE.Vector3());
+        const kneeW = this.getBoneWorldPos('LeftLeg', new THREE.Vector3());
+        overlayMeta.floorA = this._projectWorldToCanvas(new THREE.Vector3(0, MAT_TOP_Y, 0.65), cw, ch);
+        overlayMeta.floorB = this._projectWorldToCanvas(new THREE.Vector3(0, MAT_TOP_Y, -0.55), cw, ch);
+        overlayMeta.touchPt = this._projectWorldToCanvas(new THREE.Vector3(0, MAT_TOP_Y, handW.z), cw, ch);
+        overlayMeta.kneePt = this._projectWorldToCanvas(kneeW, cw, ch);
       } else if (testId === 'squat-depth') {
-        const cfg = {
-          1: { py: 0.85, pz: -0.05, uLeg: -36, knee: 42, sp: 14, armY: -45, footP: 10 },
-          2: { py: 0.73, pz: -0.09, uLeg: -58, knee: 68, sp: 20, armY: -75, footP: 14 },
-          3: { py: 0.58, pz: -0.13, uLeg: -86, knee: 92, sp: 22, armY: -86, footP: 18 },
-          4: { py: 0.44, pz: -0.14, uLeg: -108, knee: 118, sp: 20, armY: -88, footP: 22 },
-          5: { py: 0.33, pz: -0.11, uLeg: -126, knee: 138, sp: 10, armY: -68, footP: 25 }
+        const spec = {
+          1: { hipP: 20, spP: 6, knee: 46, armElev: 36 },
+          2: { hipP: 30, spP: 8, knee: 76, armElev: 68 },
+          3: { hipP: 37, spP: 8, knee: 122, armElev: 86 },
+          4: { hipP: 38, spP: 8, knee: 136, armElev: 88 },
+          5: { hipP: 30, spP: 10, knee: 150, armElev: 82 }
         }[level];
 
-        this.bones.Hips.position.set(0, cfg.py, cfg.pz);
-        this.rotateChar('Spine', cfg.sp * 0.6, 0, 0);
-        this.rotateChar('Spine1', cfg.sp * 0.4, 0, 0);
-        this.rotateChar('LeftUpLeg', cfg.uLeg, 10, 8);
-        this.rotateChar('LeftLeg', cfg.knee, 0, 0);
-        this.rotateChar('LeftFoot', cfg.footP, 0, 0);
-        this.rotateChar('RightUpLeg', cfg.uLeg, -10, -8);
-        this.rotateChar('RightLeg', cfg.knee, 0, 0);
-        this.rotateChar('RightFoot', cfg.footP, 0, 0);
-        this.rotateChar('LeftArm', 0, cfg.armY, -10);
-        this.rotateChar('RightArm', 0, -cfg.armY, 10);
+        this.solveBalancedSquat(spec.hipP, spec.spP, spec.knee, spec.armElev);
+        this._autoFrameFullBodyAndMat([1.0, 0.22, 0.28], { maxSpanX: 1.76, maxSpanY: 1.66 });
 
-        this.groundLowestToMat([
-          ['LeftToeBase', 0.036],
-          ['RightToeBase', 0.036]
-        ]);
-
-        cam = [2.98, 1.05, 1.44];
-        target = [0, 0.73, -0.02];
+        const kneeW = this.getBoneWorldPos('LeftLeg', new THREE.Vector3());
+        const hipW = this.getBoneWorldPos('Hips', new THREE.Vector3());
+        overlayMeta.parallelA = this._projectWorldToCanvas(new THREE.Vector3(0, kneeW.y, 0.56), cw, ch);
+        overlayMeta.parallelB = this._projectWorldToCanvas(new THREE.Vector3(0, kneeW.y, -0.56), cw, ch);
+        overlayMeta.hipPt = this._projectWorldToCanvas(hipW, cw, ch);
       } else if (testId === 'shoulder-reach') {
-        this.yogaMat.visible = false;
+        this.yogaMat.visible = true;
+        this.yogaMat.rotation.y = 0;
         this.characterRoot.rotation.y = Math.PI;
         this.bones.Hips.position.set(0, 0.94, 0);
 
@@ -1074,54 +1314,155 @@
         ]);
         this.setFingerCurl('Left', level === 5 ? 32 : 5);
 
-        cam = [0.02, 1.31, 1.66];
-        target = [0, 1.25, 0];
+        this.groundLowestToMat([
+          ['LeftFoot', 0.076],
+          ['RightFoot', 0.076],
+          ['LeftToeBase', 0.036],
+          ['RightToeBase', 0.036]
+        ]);
+
+        // Frame full standing body + full cyan mat cleanly on left-center (unclipped!)
+        this._autoFrameFullBodyAndMat([0.08, 0.17, 1.0], {
+          centerX: -0.27,
+          centerY: -0.05,
+          maxSpanX: 1.12,
+          maxSpanY: 1.66
+        });
+
+        overlayMeta.backAnchor = this._projectWorldToCanvas(new THREE.Vector3(0, 1.25, 0.08), cw, ch);
       } else if (testId === 'ankle-wall') {
         this._testWall.visible = true;
-        const cfg = {
-          1: { wallZ: 0.43, fHip: -82, fKnee: 82, py: 0.54, pz: 0.02 },
-          2: { wallZ: 0.43, fHip: -84, fKnee: 94, py: 0.53, pz: 0.01 },
-          3: { wallZ: 0.43, fHip: -86, fKnee: 105, py: 0.52, pz: 0.00 },
-          4: { wallZ: 0.43, fHip: -88, fKnee: 116, py: 0.50, pz: -0.01 },
-          5: { wallZ: 0.44, fHip: -90, fKnee: 126, py: 0.49, pz: 0.01 }
-        }[level];
+        const wantGapM = [0.004, 0.036, 0.072, 0.108, 0.145][level - 1];
 
-        this._testWall.position.set(0, MAT_TOP_Y, cfg.wallZ);
-        this.bones.Hips.position.set(0, cfg.py, cfg.pz);
-        this.rotateChar('Spine1', 6, 0, 0);
+        let sLo = -15;
+        let sHi = 48;
+        let bestSL = 15;
+        let bestFHip = -96;
+        const pL = new THREE.Vector3();
+        const pRF = new THREE.Vector3();
+        const pRT = new THREE.Vector3();
+        const hipP = 6;
 
-        this.rotateChar('RightUpLeg', cfg.fHip, 0, -2);
-        this.rotateChar('RightLeg', cfg.fKnee, 0, 0);
-        this.rotateChar('RightFoot', -(cfg.fKnee + cfg.fHip) * 0.45, 0, 0);
+        const applyKneel = (sl, fh) => {
+          this.resetPose();
+          this.rotateChar('Hips', hipP, 0, 0);
+          this.rotateChar('Spine1', 4, 0, 0);
+          this.rotateChar('LeftUpLeg', 12 - hipP, 0, 2);
+          this.rotateChar('LeftLeg', 82, 0, 0);
+          this.rotateChar('LeftFoot', 64, 0, 0);
 
-        this.rotateChar('LeftUpLeg', 14, 0, 2);
-        this.rotateChar('LeftLeg', 92, 0, 0);
-        this.rotateChar('LeftFoot', 40, 0, 0);
+          const fk = sl - hipP - fh;
+          this.rotateChar('RightUpLeg', fh, 0, -2);
+          this.rotateChar('RightLeg', fk, 0, 0);
+          this.rotateChar('RightFoot', -sl, 0, 0);
 
-        this.swingChar('LeftArm', [1, 0, 0], [0.55, -0.78, -0.28], 10);
-        this.poseForearm('Left', 64, 0);
-        this.swingChar('RightArm', [-1, 0, 0], [-0.55, -0.78, -0.28], -10);
-        this.poseForearm('Right', 64, 0);
+          this.swingChar('LeftArm', [1, 0, 0], [0.52, -0.80, 0.28], 10);
+          this.poseForearm('Left', 46, 15);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.52, -0.80, 0.28], -10);
+          this.poseForearm('Right', 46, 15);
+        };
 
-        this.solveTwoPointMatContact('LeftLeg', 0.052, 'RightToeBase', 0.036);
+        for (let it = 0; it < 16; it++) {
+          const sl = 0.5 * (sLo + sHi);
+          let hLo = -118;
+          let hHi = -60;
+          for (let k = 0; k < 14; k++) {
+            const fh = 0.5 * (hLo + hHi);
+            applyKneel(sl, fh);
+            this.characterRoot.updateMatrixWorld(true);
+            this.bones.LeftLeg.getWorldPosition(pL);
+            this.bones.RightFoot.getWorldPosition(pRF);
+            this.bones.RightToeBase.getWorldPosition(pRT);
+            const backBot = pL.y - 0.052;
+            const frontBot = Math.min(pRF.y - 0.076, pRT.y - 0.036);
+            if (frontBot > backBot) hLo = fh;
+            else hHi = fh;
+            bestFHip = fh;
+          }
+          this.bones.RightLeg.getWorldPosition(pL);
+          this.bones.RightToeBase.getWorldPosition(pRT);
+          const gap = pL.z + 0.052 - (pRT.z + 0.066);
+          if (gap > wantGapM) sHi = sl;
+          else sLo = sl;
+          bestSL = sl;
+        }
 
-        cam = [2.36, 0.68, 0.24];
-        target = [0, 0.48, 0.16];
+        applyKneel(bestSL, bestFHip);
+        this.characterRoot.updateMatrixWorld(true);
+        const backBot = this.getBoneWorldPos('LeftLeg', pL).y - 0.052;
+        this.characterRoot.position.y += MAT_TOP_Y - backBot;
+        this.characterRoot.updateMatrixWorld(true);
+
+        const wallFaceZ0 = this.getBoneWorldPos('RightLeg', pL).z + 0.052;
+        const backToeZ0 = this.getBoneWorldPos('LeftToeBase', pRT).z;
+        this.characterRoot.position.z -= 0.5 * (wallFaceZ0 + backToeZ0);
+        this.characterRoot.updateMatrixWorld(true);
+
+        const rKnee = this.getBoneWorldPos('RightLeg', new THREE.Vector3());
+        const rToe = this.getBoneWorldPos('RightToeBase', new THREE.Vector3());
+        const wallFaceZ = rKnee.z + 0.052;
+        this._testWall.position.set(0, MAT_TOP_Y, wallFaceZ + 0.018);
+
+        this._autoFrameFullBodyAndMat([1.0, 0.24, 0.18], { maxSpanX: 1.76, maxSpanY: 1.66 });
+
+        overlayMeta.wallBasePt = this._projectWorldToCanvas(
+          new THREE.Vector3(0, MAT_TOP_Y + 0.012, wallFaceZ),
+          cw,
+          ch
+        );
+        overlayMeta.toeTipPt = this._projectWorldToCanvas(
+          new THREE.Vector3(0, MAT_TOP_Y + 0.012, rToe.z + 0.066),
+          cw,
+          ch
+        );
+        overlayMeta.kneeTouchPt = this._projectWorldToCanvas(
+          new THREE.Vector3(0, rKnee.y, wallFaceZ),
+          cw,
+          ch
+        );
       }
 
-      const cw = targetCanvas.width || 440;
-      const ch = targetCanvas.height || 390;
-      this.renderer.setSize(cw, ch, false);
-      this.camera.aspect = cw / ch;
-      this.camera.updateProjectionMatrix();
-      this.camera.position.set(cam[0], cam[1], cam[2]);
-      this.camera.lookAt(target[0], target[1], target[2]);
       this.renderer.render(this.scene, this.camera);
 
       const ctx2d = targetCanvas.getContext('2d');
       ctx2d.clearRect(0, 0, cw, ch);
       ctx2d.drawImage(this.renderer.domElement, 0, 0, cw, ch);
 
+      // For Shoulder Reach, composite a crisp circular zoom inset showing BOTH hands clearly!
+      if (testId === 'shoulder-reach') {
+        this.yogaMat.visible = false;
+        this.camera.position.set(0.02, 1.35, 1.64);
+        this.camera.lookAt(0, 1.31, 0);
+        this.camera.updateMatrixWorld(true);
+        this.renderer.render(this.scene, this.camera);
+
+        const cx = cw * 0.735;
+        const cy = ch * 0.53;
+        const rad = cw * 0.195;
+        overlayMeta.zoomCircle = { cx, cy, rad };
+
+        ctx2d.save();
+        ctx2d.beginPath();
+        ctx2d.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx2d.clip();
+        ctx2d.fillStyle = '#f8fafc';
+        ctx2d.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+        const srcSize = Math.min(cw, ch) * 0.72;
+        ctx2d.drawImage(
+          this.renderer.domElement,
+          (cw - srcSize) * 0.5,
+          (ch - srcSize) * 0.48,
+          srcSize,
+          srcSize,
+          cx - rad,
+          cy - rad,
+          rad * 2,
+          rad * 2
+        );
+        ctx2d.restore();
+      }
+
+      targetCanvas._overlayMeta = overlayMeta;
       this._testWall.visible = false;
       this.yogaMat.visible = true;
       this.currentExerciseId = savedEx;

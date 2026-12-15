@@ -208,96 +208,147 @@
     }
   ];
 
-  // Draws crisp anatomical measurement markers on top of the 3D rendered pose card
+  // Draws crisp 3D-projected anatomical measurement markers on top of the rendered pose card
   function drawObjectiveOverlay(canvas, testId, milestone) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const w = canvas.width;
     const h = canvas.height;
-    const s = w / 200;
+    const s = w / 220;
+    const meta = canvas._overlayMeta || {};
 
     ctx.save();
 
     if (testId === 'forward-fold') {
-      // Floor contact reference line
-      const floorY = h * 0.855;
+      const pA = meta.floorA || { x: w * 0.22, y: h * 0.84 };
+      const pB = meta.floorB || { x: w * 0.78, y: h * 0.78 };
       ctx.strokeStyle = milestone.level >= 2 ? '#16a34a' : '#94a3b8';
-      ctx.lineWidth = 2 * s;
-      ctx.setLineDash([5 * s, 4 * s]);
+      ctx.lineWidth = 1.8 * s;
+      ctx.setLineDash([4.5 * s, 3.5 * s]);
       ctx.beginPath();
-      ctx.moveTo(w * 0.16, floorY);
-      ctx.lineTo(w * 0.84, floorY);
+      ctx.moveTo(pA.x, pA.y);
+      ctx.lineTo(pB.x, pB.y);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Highlight bent-knee angle arc vs straight knee line + floor touch dot
-      if (milestone.level === 2) {
-        // Bent knee indicator badge
-        ctx.fillStyle = 'rgba(245, 158, 11, 0.92)';
+      if (milestone.level === 2 && meta.kneePt) {
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.94)';
         ctx.beginPath();
-        ctx.arc(w * 0.46, h * 0.56, 5.5 * s, 0, Math.PI * 2);
+        ctx.arc(meta.kneePt.x, meta.kneePt.y, 4.8 * s, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.4 * s;
+        ctx.stroke();
       }
-      if (milestone.level >= 2) {
-        // Green floor-contact marker right where hands/knuckles/palms meet mat
-        const cx = milestone.level === 5 ? w * 0.39 : w * 0.35;
-        ctx.fillStyle = 'rgba(22, 163, 74, 0.22)';
+      if (milestone.level >= 2 && meta.touchPt) {
+        ctx.fillStyle = 'rgba(22, 163, 74, 0.24)';
         ctx.beginPath();
-        ctx.arc(cx, floorY - 2 * s, 11 * s, 0, Math.PI * 2);
+        ctx.arc(meta.touchPt.x, meta.touchPt.y, 9.5 * s, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = '#16a34a';
-        ctx.lineWidth = 2.2 * s;
+        ctx.lineWidth = 2.0 * s;
         ctx.beginPath();
-        ctx.arc(cx, floorY - 2 * s, 5.5 * s, 0, Math.PI * 2);
+        ctx.arc(meta.touchPt.x, meta.touchPt.y, 4.8 * s, 0, Math.PI * 2);
         ctx.stroke();
       }
     } else if (testId === 'squat-depth') {
-      // 90-degree chair/parallel reference line
-      const parallelY = h * 0.63;
-      ctx.strokeStyle = milestone.level >= 3 ? '#0284c7' : '#cbd5e1';
+      const pA = meta.parallelA || { x: w * 0.20, y: h * 0.64 };
+      const pB = meta.parallelB || { x: w * 0.80, y: h * 0.64 };
+      const refY = 0.5 * (pA.y + pB.y);
+      const minX = Math.min(pA.x, pB.x) - 10 * s;
+      const maxX = Math.max(pA.x, pB.x) + 10 * s;
+
+      ctx.strokeStyle = milestone.level >= 3 ? '#0284c7' : '#94a3b8';
       ctx.lineWidth = 1.8 * s;
-      ctx.setLineDash([4 * s, 4 * s]);
+      ctx.setLineDash([4 * s, 3.5 * s]);
       ctx.beginPath();
-      ctx.moveTo(w * 0.16, parallelY);
-      ctx.lineTo(w * 0.84, parallelY);
+      ctx.moveTo(minX, refY);
+      ctx.lineTo(maxX, refY);
       ctx.stroke();
       ctx.setLineDash([]);
 
       ctx.fillStyle = '#0369a1';
-      ctx.font = `600 ${Math.round(9.5 * s)}px system-ui, -apple-system, sans-serif`;
-      ctx.fillText('90° Parallel', w * 0.16, parallelY - 4 * s);
+      ctx.font = `700 ${Math.round(8.5 * s)}px system-ui, -apple-system, sans-serif`;
+      ctx.textAlign = 'right';
+      ctx.fillText('90° Parallel', Math.min(w - 8 * s, maxX + 12 * s), refY - 5 * s);
+      ctx.textAlign = 'left';
+
+      if (meta.hipPt) {
+        ctx.fillStyle = milestone.level >= 3 ? '#0284c7' : '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(meta.hipPt.x, meta.hipPt.y, 3.8 * s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2 * s;
+        ctx.stroke();
+      }
     } else if (testId === 'shoulder-reach') {
-      // Gap measurement bracket along mid-back
-      const gapPx = [38, 24, 12, 2, -6][milestone.level - 1] * s;
-      const midY = h * 0.47;
-      const rx = w * 0.78;
+      const zc = meta.zoomCircle || { cx: w * 0.735, cy: h * 0.53, rad: w * 0.195 };
+      if (meta.backAnchor) {
+        ctx.strokeStyle = 'rgba(2, 132, 199, 0.45)';
+        ctx.lineWidth = 1.4 * s;
+        ctx.setLineDash([3 * s, 3 * s]);
+        ctx.beginPath();
+        ctx.moveTo(meta.backAnchor.x, meta.backAnchor.y);
+        ctx.lineTo(zc.cx - zc.rad * 0.92, zc.cy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.strokeStyle = 'rgba(2, 132, 199, 0.75)';
+        ctx.lineWidth = 1.5 * s;
+        ctx.beginPath();
+        ctx.arc(meta.backAnchor.x, meta.backAnchor.y, 8 * s, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Crisp border around the 2.3x behind-back hands zoom circle
+      ctx.strokeStyle = milestone.level >= 4 ? '#16a34a' : '#0284c7';
+      ctx.lineWidth = 2.0 * s;
+      ctx.beginPath();
+      ctx.arc(zc.cx, zc.cy, zc.rad, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Gap measurement bracket along right edge of zoom circle
+      const gapPx = [26, 17, 8, 1.5, -5][milestone.level - 1] * s;
+      const midY = zc.cy - 2 * s;
+      const rx = zc.cx + zc.rad + 8 * s;
       ctx.strokeStyle = milestone.level >= 4 ? '#16a34a' : '#ea580c';
-      ctx.lineWidth = 2.2 * s;
+      ctx.lineWidth = 2.0 * s;
       ctx.beginPath();
       if (gapPx > 0) {
-        ctx.moveTo(rx - 5 * s, midY - gapPx / 2);
+        ctx.moveTo(rx - 4 * s, midY - gapPx / 2);
         ctx.lineTo(rx, midY - gapPx / 2);
         ctx.lineTo(rx, midY + gapPx / 2);
-        ctx.lineTo(rx - 5 * s, midY + gapPx / 2);
+        ctx.lineTo(rx - 4 * s, midY + gapPx / 2);
       } else {
-        ctx.arc(rx - 2 * s, midY, 6 * s, 0, Math.PI * 2);
+        ctx.arc(rx - 2 * s, midY, 4.5 * s, 0, Math.PI * 2);
       }
       ctx.stroke();
     } else if (testId === 'ankle-wall') {
-      // Toe-to-wall floor ruler arrow (wall is at fixed x ≈ 0.35*w, foot steps back to right!)
-      const floorY = h * 0.86;
-      const span = [4, 10, 17, 24, 31][milestone.level - 1] * s;
-      const wallX = 0.35 * w;
-      ctx.strokeStyle = '#2563eb';
-      ctx.lineWidth = 2.4 * s;
-      ctx.beginPath();
-      ctx.moveTo(wallX, floorY);
-      ctx.lineTo(wallX + span, floorY);
-      ctx.moveTo(wallX, floorY - 4 * s);
-      ctx.lineTo(wallX, floorY + 4 * s);
-      ctx.moveTo(wallX + span, floorY - 4 * s);
-      ctx.lineTo(wallX + span, floorY + 4 * s);
-      ctx.stroke();
+      if (meta.wallBasePt && meta.toeTipPt) {
+        const wy = 0.5 * (meta.wallBasePt.y + meta.toeTipPt.y) + 4 * s;
+        const x1 = meta.wallBasePt.x;
+        const x2 = Math.max(x1 + 3 * s, meta.toeTipPt.x);
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = 2.2 * s;
+        ctx.beginPath();
+        ctx.moveTo(x1, wy);
+        ctx.lineTo(x2, wy);
+        ctx.moveTo(x1, wy - 3.5 * s);
+        ctx.lineTo(x1, wy + 3.5 * s);
+        ctx.moveTo(x2, wy - 3.5 * s);
+        ctx.lineTo(x2, wy + 3.5 * s);
+        ctx.stroke();
+      }
+      if (meta.kneeTouchPt) {
+        ctx.fillStyle = '#16a34a';
+        ctx.beginPath();
+        ctx.arc(meta.kneeTouchPt.x, meta.kneeTouchPt.y, 3.8 * s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2 * s;
+        ctx.stroke();
+      }
     }
 
     ctx.restore();
@@ -345,7 +396,7 @@
               <div class="vtest-canvas-wrap">
                 <span class="vtest-step-num">${m.level}</span>
                 <span class="vtest-knee-chip">${m.kneeTag}</span>
-                <img class="vtest-pose-canvas" src="./images/tests/${test.id}-${m.level}.jpg?v=2" alt="${m.landmark}" loading="eager" />
+                <img class="vtest-pose-canvas" src="./images/tests/${test.id}-${m.level}.jpg?v=3" alt="${m.landmark}" loading="eager" />
               </div>
               <div class="vtest-card-body">
                 <div class="vtest-badge">${m.badge}</div>

@@ -826,7 +826,8 @@
     .vtest-canvas-wrap {
       position: relative;
       width: 100%;
-      height: 142px;
+      aspect-ratio: 440 / 390;
+      height: auto;
       background: #ffffff;
       border-bottom: 1px solid var(--border);
     }
@@ -835,7 +836,8 @@
       width: 100%;
       height: 100%;
       display: block;
-      object-fit: cover;
+      object-fit: contain;
+      background: #ffffff;
     }
 
     .vtest-step-num {
@@ -1074,10 +1076,10 @@
   <!-- Vendor & 4 Standalone Engines -->
   <script src="./vendor/three.min.js"></script>
   <script src="./vendor/GLTFLoader.js"></script>
-  <script src="./engines/trainer-engine.js?v=2"></script>
+  <script src="./engines/trainer-engine.js?v=3"></script>
   <script src="./engines/music-engine.js"></script>
   <script src="./engines/voice-engine.js"></script>
-  <script src="./engines/visual-tests-engine.js?v=2"></script>
+  <script src="./engines/visual-tests-engine.js?v=3"></script>
 
   <script>
     (function () {
