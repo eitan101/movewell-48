@@ -2199,4 +2199,420 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   transform: translateX(-50%) translateY(0);
 }
 
+/* ==========================================================================
+   3D Exercise Card Preview Thumbnails (Unclipped 4:3 Studio View)
+   ========================================================================== */
+.ex-anim-stage {
+  position: relative;
+  display: block;
+  height: auto;
+  aspect-ratio: 4 / 3;
+}
+
+.ex-3d-thumb {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  background: #ffffff;
+}
+
+.ex-3d-pill {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(20, 26, 33, 0.12);
+  color: #1e293b;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 999px;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+/* ==========================================================================
+   Objective 3D Visual Mobility Tests (Engine 4 Integration)
+   ========================================================================== */
+.vtest-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+@media (min-width: 720px) {
+  .vtest-cat-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.vtest-cat-btn {
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.vtest-cat-btn.is-active {
+  border-color: var(--brand-primary);
+  background: var(--bg-sage-soft);
+  box-shadow: var(--shadow-xs);
+}
+
+.vtest-cat-num {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
+.vtest-cat-btn.is-active .vtest-cat-num {
+  color: var(--brand-primary);
+}
+
+[data-theme="dark"] .vtest-cat-btn.is-active .vtest-cat-num {
+  color: var(--accent-gold);
+}
+
+.vtest-cat-name {
+  font-weight: 700;
+  font-size: 0.87rem;
+  color: var(--ink-primary);
+  line-height: 1.2;
+}
+
+.vtest-cat-status,
+.vtest-cat-meta {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  line-height: 1.25;
+}
+
+.vtest-mount-card {
+  padding: 16px;
+}
+
+.vtest-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.vtest-region {
+  font-size: 0.71rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--brand-primary);
+}
+
+[data-theme="dark"] .vtest-region {
+  color: var(--accent-gold);
+}
+
+.vtest-title {
+  margin: 2px 0 0;
+  font-family: var(--font-serif);
+  font-size: 1.18rem;
+  font-weight: 600;
+}
+
+.vtest-score-pill {
+  background: var(--ink-primary);
+  color: var(--bg-surface);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.vtest-protocol {
+  margin: 0 0 12px;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+}
+
+.vtest-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+@media (min-width: 780px) {
+  .vtest-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+}
+
+.vtest-card {
+  border: 2px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  border-radius: 15px;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+
+.vtest-card:hover {
+  border-color: var(--border-strong);
+}
+
+.vtest-card:active {
+  transform: scale(0.99);
+}
+
+@media (max-width: 779px) {
+  .vtest-card:last-child:nth-child(odd) {
+    grid-column: span 2;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .vtest-card:last-child:nth-child(odd) .vtest-canvas-wrap {
+    width: 48%;
+    flex-shrink: 0;
+    border-bottom: 0;
+    border-right: 1px solid var(--border-hairline);
+  }
+}
+
+.vtest-card.is-selected {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.16);
+}
+
+.vtest-canvas-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 440 / 390;
+  height: auto;
+  background: #ffffff;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.vtest-pose-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  background: #ffffff;
+}
+
+.vtest-step-num {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(20, 24, 33, 0.86);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vtest-card.is-selected .vtest-step-num {
+  background: #0284c7;
+}
+
+.vtest-knee-chip {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  background: rgba(241, 245, 249, 0.94);
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.vtest-card-body {
+  padding: 9px 11px 11px;
+}
+
+.vtest-badge {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0369a1;
+  margin-bottom: 5px;
+}
+
+.vtest-landmark {
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink-primary);
+  margin-bottom: 3px;
+}
+
+.vtest-detail {
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+  line-height: 1.32;
+}
+
+.vtest-summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vtest-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-hairline);
+}
+
+.vtest-summary-title {
+  font-weight: 700;
+  font-size: 0.86rem;
+  color: var(--ink-primary);
+}
+
+.vtest-summary-sub {
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+  margin-top: 2px;
+}
+
+/* ==========================================================================
+   Upgraded 3D Studio Player Controls (Camera, Speed, Focus, Speaking Ring)
+   ========================================================================== */
+.studio-3d-stage {
+  padding-top: calc(64px + env(safe-area-inset-top, 0px));
+  box-sizing: border-box;
+}
+
+.studio-top-stack {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: 14px;
+  right: 64px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.studio-top-stack .studio-top-pill {
+  position: static;
+}
+
+.studio-live-cue-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(24, 30, 36, 0.10);
+  backdrop-filter: blur(8px);
+  color: #1f2937;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 999px;
+  max-width: 100%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.studio-cue-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #0284c7;
+  flex-shrink: 0;
+}
+
+.studio-txt-circle {
+  font-size: 0.71rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.studio-circle-btn.is-on,
+.studio-circle-btn.is-active {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.studio-voice-sub {
+  margin: 4px 0 0;
+  font-size: 0.76rem;
+  line-height: 1.32;
+  color: #4b5563;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.studio-coach-badge {
+  position: relative;
+  cursor: pointer;
+  overflow: visible;
+}
+
+.studio-coach-badge.is-speaking {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.22);
+}
+
+.studio-duck-tag {
+  position: absolute;
+  bottom: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #0284c7;
+  color: #ffffff;
+  font-size: 8.5px;
+  font-weight: 800;
+  padding: 1.5px 5px;
+  border-radius: 999px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+.studio-coach-badge.is-speaking .studio-duck-tag {
+  opacity: 1;
+}
+
+
+
 

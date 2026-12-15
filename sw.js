@@ -1,15 +1,18 @@
-const CACHE_NAME = 'movewell-48-v3.0.2';
+const CACHE_NAME = 'movewell-48-v4.0.0';
 const APP_SHELL = [
   './',
   './index.html',
   './index.css',
   './vendor/three.min.js',
-  './data.js',
-  './media.js',
-  './app.js',
+  './vendor/GLTFLoader.js',
+  './engines/trainer-engine.js?v=4',
+  './engines/music-engine.js?v=4',
+  './engines/voice-engine.js?v=4',
+  './engines/visual-tests-engine.js?v=4',
+  './data.js?v=4',
+  './app.js?v=4',
   './manifest.webmanifest',
-  './icons/coach-avatar.jpg',
-  './icons/coach-head-uv.jpg',
+  './images/coach-headshot.jpg?v=2',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
@@ -44,7 +47,11 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(request)
       .then((response) => {
-        if (response && response.status === 200 && (response.type === 'basic' || response.type === 'cors')) {
+        if (
+          response &&
+          response.status === 200 &&
+          (response.type === 'basic' || response.type === 'cors')
+        ) {
           const clone = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
         }

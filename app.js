@@ -1,5 +1,10 @@
 /* ==========================================================================
-   MoveWell 48+ — Hands-Free Session Builder, Automated Player & Visual Scale
+   MoveWell 48+ — Main PWA Controller (v4 Studio Integration)
+   Wires all 4 approved Studio Engines into the 5-tab Android-installable PWA:
+   1. TrainerAnimationEngine (60 FPS 3D WebGL male athlete + pre-baked cards)
+   2. StudioMusicEngine (3 studio loops + -11.7 dB broadcast auto-ducking)
+   3. NeuralVoiceEngine (Andrew, Emma, Ryan Neural HD MP3 coach packs)
+   4. VisualMobilityTestsEngine (4 objective 3D posture-card visual tests)
    ========================================================================== */
 
 (function () {
@@ -8,9 +13,65 @@
   const STORAGE_KEY = 'movewell_48_state_v2';
   const LEGACY_KEY = 'movewell_48_state_v1';
   const DATA = window.MOVEWELL_DATA;
-  const MEDIA = window.MOVEWELL_MEDIA;
 
   const ALL_BODY_IDS = ['neck', 'shoulders', 'spine', 'hips', 'knees', 'ankles'];
+  const OBJECTIVE_TEST_IDS = ['forward-fold', 'squat-depth', 'shoulder-reach', 'ankle-wall'];
+  const SCALE_TO_POINTS = { 1: 25, 2: 48, 3: 68, 4: 86, 5: 100 };
+
+  const VISUAL_TEST_META = {
+    'forward-fold': {
+      primaryRegion: 'knees',
+      regions: ['knees', 'spine'],
+      shortName: 'Forward Fold',
+      regionLabel: 'Hamstrings · Lower Back'
+    },
+    'squat-depth': {
+      primaryRegion: 'hips',
+      regions: ['hips', 'knees'],
+      shortName: 'Squat Depth',
+      regionLabel: 'Hips · Knees · Ankles'
+    },
+    'shoulder-reach': {
+      primaryRegion: 'shoulders',
+      regions: ['shoulders', 'neck'],
+      shortName: 'Shoulder Reach',
+      regionLabel: 'Shoulders · Thoracic'
+    },
+    'ankle-wall': {
+      primaryRegion: 'ankles',
+      regions: ['ankles'],
+      shortName: 'Ankle Wall',
+      regionLabel: 'Ankles · Calves'
+    }
+  };
+
+  const VOICE_MIGRATION = {
+    calm: 'andrew',
+    gentle: 'emma',
+    energetic: 'ryan'
+  };
+
+  const MUSIC_MIGRATION = {
+    motivating: 'sunrise-chillhouse',
+    pulse: 'lofi-flow',
+    ambient: 'ambient-recovery'
+  };
+
+  const VALID_VOICES = ['andrew', 'emma', 'ryan', 'off'];
+  const VALID_MUSIC = ['sunrise-chillhouse', 'lofi-flow', 'ambient-recovery', 'off'];
+
+  const CAMERA_CYCLE = [
+    { id: 'studio', label: '3/4' },
+    { id: 'side', label: 'Side' },
+    { id: 'front', label: 'Front' },
+    { id: 'orbit', label: '360°' }
+  ];
+
+  const SPEED_CYCLE = [
+    { val: 1.0, label: '1×' },
+    { val: 1.25, label: '1.25×' },
+    { val: 0.75, label: '0.75×' }
+  ];
 
   const defaultState = {
     exerciseLogs: [],
@@ -20,9 +81,9 @@
       theme: 'light',
       sound: true,
       vibrate: true,
-      voiceProfile: 'calm',
-      musicStyle: 'motivating',
-      musicVol: 0.35,
+      voiceProfile: 'andrew',
+      musicStyle: 'sunrise-chillhouse',
+      musicVol: 0.55,
       builderMins: 10,
       builderRegions: [...ALL_BODY_IDS],
       includeWarmup: true,
@@ -36,8 +97,35 @@
   let searchQuery = '';
   let planShuffleSeed = 1;
   let currentGeneratedPlan = [];
+  let activeVisualTestId = 'forward-fold';
   let isPreviewingMusic = false;
   let musicPreviewTimeout = null;
+  let cardGuideSeq = 0;
+
+  // -------------------- 4 Studio Engines --------------------
+  const musicEngine = new window.StudioMusicEngine({
+    initialTrack:
+      state.prefs.musicStyle === 'off' ? 'sunrise-chillhouse' : state.prefs.musicStyle,
+    volume: state.prefs.musicVol
+  });
+
+  const voiceEngine = new window.NeuralVoiceEngine({
+    initialCoach:
+      state.prefs.voiceProfile === 'off' ? 'andrew' : state.prefs.voiceProfile,
+    enabled: state.prefs.voiceProfile !== 'off',
+    musicEngine,
+    onSpeakingChange: handleVoiceSpeakingChange
+  });
+
+  const visualTestsEngine = new window.VisualMobilityTestsEngine({
+    initialTest: activeVisualTestId,
+    onSelectionChange: handleVisualTestSelection
+  });
+
+  // Single lazy-created WebGL TrainerAnimationEngine for #modal-player
+  let studioTrainer = null;
+  let cameraCycleIdx = 0;
+  let speedCycleIdx = 0;
 
   // Hands-Free Automated Session Player state
   // stages: 'prep' | 'work_left' | 'switch_side' | 'work_right' | 'work_both' | 'complete'
@@ -51,6 +139,8 @@
     stageTotalSec: 10,
     remainingSec: 10,
     halfwaySpoken: false,
+    tenSecSpoken: false,
+    countdownSpoken: false,
     isRunning: false,
     intervalId: null,
     loggedIdsThisSession: [],
@@ -58,39 +148,53 @@
     totalActiveSecLogged: 0
   };
 
-  // Quick-log & Scale Test Wizard state
+  // Quick-log modal state
   let quickLogExercise = null;
   let quickLogFeel = 3;
 
-  let wizard = {
-    mode: 'full', // 'full' | 'single'
-    tests: [],
-    stepIndex: 0,
-    picks: {}, // testId -> scale (1..5)
-    helperTimerId: null,
-    helperSecs: 0
-  };
-
   let wakeLockSentinel = null;
   let deferredInstallPrompt = null;
-  let chimeCtx = null;
 
   // -------------------- State Persistence & Migration --------------------
+  function migratePrefs(rawPrefs) {
+    const merged = Object.assign({}, defaultState.prefs, rawPrefs || {});
+
+    if (VOICE_MIGRATION[merged.voiceProfile]) {
+      merged.voiceProfile = VOICE_MIGRATION[merged.voiceProfile];
+    }
+    if (!VALID_VOICES.includes(merged.voiceProfile)) {
+      merged.voiceProfile = defaultState.prefs.voiceProfile;
+    }
+
+    if (MUSIC_MIGRATION[merged.musicStyle]) {
+      merged.musicStyle = MUSIC_MIGRATION[merged.musicStyle];
+    }
+    if (!VALID_MUSIC.includes(merged.musicStyle)) {
+      merged.musicStyle = defaultState.prefs.musicStyle;
+    }
+
+    if (typeof merged.musicVol !== 'number' || Number.isNaN(merged.musicVol)) {
+      merged.musicVol = defaultState.prefs.musicVol;
+    }
+    merged.musicVol = Math.max(0.05, Math.min(1, merged.musicVol));
+
+    if (!Array.isArray(merged.builderRegions) || merged.builderRegions.length === 0) {
+      merged.builderRegions = [...ALL_BODY_IDS];
+    }
+    return merged;
+  }
+
   function loadState() {
     try {
       let raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) raw = localStorage.getItem(LEGACY_KEY);
       if (!raw) return cloneObj(defaultState);
       const parsed = JSON.parse(raw);
-      const mergedPrefs = Object.assign({}, defaultState.prefs, parsed.prefs || {});
-      if (!Array.isArray(mergedPrefs.builderRegions) || mergedPrefs.builderRegions.length === 0) {
-        mergedPrefs.builderRegions = [...ALL_BODY_IDS];
-      }
       return {
         exerciseLogs: Array.isArray(parsed.exerciseLogs) ? parsed.exerciseLogs : [],
         testLogs: Array.isArray(parsed.testLogs) ? parsed.testLogs : [],
         scoreSnapshots: Array.isArray(parsed.scoreSnapshots) ? parsed.scoreSnapshots : [],
-        prefs: mergedPrefs
+        prefs: migratePrefs(parsed.prefs)
       };
     } catch (_) {
       return cloneObj(defaultState);
@@ -111,45 +215,21 @@
 
   function getLocalDateKey(ts = Date.now()) {
     const d = new Date(ts);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+      d.getDate()
+    ).padStart(2, '0')}`;
   }
 
   function formatShortDate(ts) {
     return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   }
 
-  // -------------------- Chimes, Haptics & Screen Wake Lock --------------------
+  // -------------------- Studio Chimes, Haptics & Wake Lock --------------------
   function playChime(kind) {
     if (!state.prefs.sound) return;
     try {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      if (!chimeCtx) chimeCtx = new Ctx();
-      if (chimeCtx.state === 'suspended') chimeCtx.resume();
-
-      const now = chimeCtx.currentTime;
-      const notes =
-        kind === 'complete'
-          ? [523.25, 659.25, 783.99, 1046.5]
-          : kind === 'switch'
-          ? [440, 587.33]
-          : kind === 'countdown'
-          ? [493.88]
-          : [659.25];
-
-      notes.forEach((freq, idx) => {
-        const osc = chimeCtx.createOscillator();
-        const g = chimeCtx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now + idx * 0.1);
-        g.gain.setValueAtTime(0.001, now + idx * 0.1);
-        g.gain.exponentialRampToValueAtTime(kind === 'countdown' ? 0.08 : 0.15, now + idx * 0.1 + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.1 + 0.25);
-        osc.connect(g);
-        g.connect(chimeCtx.destination);
-        osc.start(now + idx * 0.1);
-        osc.stop(now + idx * 0.1 + 0.28);
-      });
+      const mapped = kind === 'countdown' ? 'tick' : kind;
+      musicEngine.playCueChime(mapped);
     } catch (_) {}
   }
 
@@ -189,27 +269,50 @@
     showToast._tid = setTimeout(() => el.classList.remove('is-visible'), 2900);
   }
 
+  function handleVoiceSpeakingChange(evt) {
+    const badge = document.getElementById('player-coach-badge');
+    const sub = document.getElementById('player-voice-subtitle');
+    if (badge) {
+      badge.classList.toggle('is-speaking', !!evt.isSpeaking);
+    }
+    if (sub && evt.transcript) {
+      sub.textContent = evt.isSpeaking
+        ? `"${evt.transcript}"`
+        : evt.transcript;
+    }
+  }
+
   // -------------------- Preferences, Voice & Music Sync --------------------
   function populateAudioSelectors() {
-    const voiceSelects = [
-      document.getElementById('builder-voice-select'),
-      document.getElementById('player-voice-select')
+    const voiceOptions = [
+      ...voiceEngine.coaches.map((c) => ({
+        id: c.id,
+        label: `${c.name} (${c.accent})`
+      })),
+      { id: 'off', label: 'Voice Off (Chimes Only)' }
     ];
-    voiceSelects.forEach((sel) => {
+
+    ['builder-voice-select', 'player-voice-select'].forEach((id) => {
+      const sel = document.getElementById(id);
       if (!sel) return;
-      sel.innerHTML = MEDIA.VoiceCoach.profiles
+      sel.innerHTML = voiceOptions
         .map((p) => `<option value="${p.id}">${escapeHtml(p.label)}</option>`)
         .join('');
       sel.value = state.prefs.voiceProfile;
     });
 
-    const musicSelects = [
-      document.getElementById('builder-music-select'),
-      document.getElementById('player-music-select')
+    const musicOptions = [
+      ...musicEngine.tracks.map((t) => ({
+        id: t.id,
+        label: `${t.name} (${t.bpm} BPM)`
+      })),
+      { id: 'off', label: 'Music Off' }
     ];
-    musicSelects.forEach((sel) => {
+
+    ['builder-music-select', 'player-music-select'].forEach((id) => {
+      const sel = document.getElementById(id);
       if (!sel) return;
-      sel.innerHTML = MEDIA.MusicEngine.tracks
+      sel.innerHTML = musicOptions
         .map((t) => `<option value="${t.id}">${escapeHtml(t.label)}</option>`)
         .join('');
       sel.value = state.prefs.musicStyle;
@@ -229,8 +332,11 @@
         : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
     }
 
-    MEDIA.VoiceCoach.setProfile(state.prefs.voiceProfile);
-    MEDIA.MusicEngine.setVolume(state.prefs.musicVol);
+    voiceEngine.setCoach(state.prefs.voiceProfile);
+    musicEngine.setVolume(state.prefs.musicVol);
+    if (state.prefs.musicStyle !== 'off') {
+      musicEngine.currentTrackId = state.prefs.musicStyle;
+    }
 
     ['builder-voice-select', 'player-voice-select'].forEach((id) => {
       const el = document.getElementById(id);
@@ -271,45 +377,81 @@
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
-  // -------------------- Score & Scale Calculations --------------------
+  // -------------------- Score & Objective Milestone Calculations --------------------
   function normalizeScaleValue(logEntry) {
     if (typeof logEntry.scale === 'number') return logEntry.scale;
-    // Legacy v1 1-4 level compatibility -> map onto 1-5 scale
     if (typeof logEntry.level === 'number') {
-      return Math.min(5, Math.max(1, logEntry.level === 4 ? 5 : logEntry.level === 3 ? 4 : logEntry.level));
+      return Math.min(5, Math.max(1, logEntry.level));
     }
     return 3;
   }
 
-  function getLatestTestsByRegion() {
+  function isObjectiveVisualTestLog(log) {
+    return !!log && OBJECTIVE_TEST_IDS.includes(log.testId);
+  }
+
+  function getLatestVisualTestsByTestId() {
     const map = {};
     state.testLogs.forEach((log) => {
+      if (!isObjectiveVisualTestLog(log)) return;
+      if (!map[log.testId] || log.timestamp > map[log.testId].timestamp) {
+        map[log.testId] = log;
+      }
+    });
+    return map;
+  }
+
+  function getFirstVisualTestsByTestId() {
+    const map = {};
+    state.testLogs.forEach((log) => {
+      if (!isObjectiveVisualTestLog(log)) return;
+      if (!map[log.testId] || log.timestamp < map[log.testId].timestamp) {
+        map[log.testId] = log;
+      }
+    });
+    return map;
+  }
+
+  function getLatestTestsByRegion() {
+    const map = {};
+    // 1. Seed with any legacy region test logs
+    state.testLogs.forEach((log) => {
+      if (isObjectiveVisualTestLog(log)) return;
+      if (!log.region) return;
       if (!map[log.region] || log.timestamp > map[log.region].timestamp) {
         map[log.region] = log;
       }
     });
-    return map;
-  }
 
-  function getFirstTestsByRegion() {
-    const map = {};
-    state.testLogs.forEach((log) => {
-      if (!map[log.region] || log.timestamp < map[log.region].timestamp) {
-        map[log.region] = log;
-      }
+    // 2. Overlay objective visual tests across all 6 body regions
+    const latestObj = getLatestVisualTestsByTestId();
+    Object.values(latestObj).forEach((log) => {
+      const meta = VISUAL_TEST_META[log.testId];
+      if (!meta) return;
+      meta.regions.forEach((regId) => {
+        const existing = map[regId];
+        if (!existing || !isObjectiveVisualTestLog(existing)) {
+          map[regId] = log;
+        } else {
+          // If two objective tests inform the same region (e.g. knees), highlight the tighter milestone
+          if (normalizeScaleValue(log) < normalizeScaleValue(existing)) {
+            map[regId] = log;
+          }
+        }
+      });
     });
+
     return map;
   }
 
   function computeOverallMobilityScore() {
-    const latest = getLatestTestsByRegion();
-    const entries = Object.values(latest);
+    const latestObj = Object.values(getLatestVisualTestsByTestId());
+    const entries = latestObj.length > 0 ? latestObj : Object.values(getLatestTestsByRegion());
     if (entries.length === 0) return null;
 
-    const scaleToPoints = { 1: 25, 2: 48, 3: 68, 4: 86, 5: 100 };
     const sum = entries.reduce((acc, item) => {
       const sc = normalizeScaleValue(item);
-      return acc + (scaleToPoints[sc] || 68);
+      return acc + (SCALE_TO_POINTS[sc] || 68);
     }, 0);
     return Math.round(sum / entries.length);
   }
@@ -341,19 +483,23 @@
       .reduce((acc, l) => acc + (Number(l.durationSec) || 0), 0);
     const score = computeOverallMobilityScore();
 
-    document.getElementById('hero-metric-streak').textContent = `${streak}d`;
-    document.getElementById('hero-metric-week-mins').textContent = `${Math.round(weekSecs / 60)}m`;
-    document.getElementById('hero-metric-score').textContent = score !== null ? `${score}` : '--';
+    const streakEl = document.getElementById('hero-metric-streak');
+    const minsEl = document.getElementById('hero-metric-week-mins');
+    const scoreEl = document.getElementById('hero-metric-score');
+    if (streakEl) streakEl.textContent = `${streak}d`;
+    if (minsEl) minsEl.textContent = `${Math.round(weekSecs / 60)}m`;
+    if (scoreEl) scoreEl.textContent = score !== null ? `${score}` : '--';
   }
 
   // -------------------- 1. CUSTOM TRAINING SESSION BUILDER --------------------
   function renderSessionBuilder() {
-    // Sync duration chips
     document.querySelectorAll('#builder-duration-chips .dur-chip').forEach((btn) => {
-      btn.classList.toggle('is-active', Number(btn.dataset.mins) === Number(state.prefs.builderMins));
+      btn.classList.toggle(
+        'is-active',
+        Number(btn.dataset.mins) === Number(state.prefs.builderMins)
+      );
     });
 
-    // Sync multi-select body-part chips
     const partsWrap = document.getElementById('builder-parts-chips');
     const selectedSet = new Set(state.prefs.builderRegions);
     const allSelected = ALL_BODY_IDS.every((id) => selectedSet.has(id));
@@ -381,7 +527,6 @@
         } else {
           const cur = new Set(state.prefs.builderRegions);
           if (cur.size === ALL_BODY_IDS.length) {
-            // Switching from All to a single focused body part on first tap
             state.prefs.builderRegions = [part];
           } else if (cur.has(part)) {
             if (cur.size > 1) cur.delete(part);
@@ -406,7 +551,9 @@
   function buildAndRenderPlanPreview() {
     const mins = Number(state.prefs.builderMins) || 10;
     const totalTargetSec = mins * 60;
-    const regions = state.prefs.builderRegions.length ? state.prefs.builderRegions : ALL_BODY_IDS;
+    const regions = state.prefs.builderRegions.length
+      ? state.prefs.builderRegions
+      : ALL_BODY_IDS;
     const restSec = Number(state.prefs.restSeconds) || 12;
     const includeWarmup = !!state.prefs.includeWarmup;
     const includeTeardown = !!state.prefs.includeTeardown;
@@ -433,7 +580,9 @@
     // 2. Select matching Tear-Downs
     let teardownItems = [];
     if (includeTeardown) {
-      const matchingTd = DATA.teardowns.filter((t) => t.targets.some((r) => regions.includes(r)));
+      const matchingTd = DATA.teardowns.filter((t) =>
+        t.targets.some((r) => regions.includes(r))
+      );
       const pool = matchingTd.length ? matchingTd : DATA.teardowns;
       const tdCount = mins <= 10 ? 1 : 2;
       for (let i = 0; i < Math.min(tdCount, pool.length); i++) {
@@ -454,7 +603,7 @@
     const tdTotal = teardownItems.reduce((a, x) => a + x.workSec + restSec, 0);
     const mainBudgetSec = Math.max(120, totalTargetSec - wuTotal - tdTotal);
 
-    // Prioritize regions that scored lower on the 1-5 scale test
+    // Prioritize tighter regions based on latest objective visual test milestones
     const latestTests = getLatestTestsByRegion();
     const sortedRegions = [...regions].sort((a, b) => {
       const scoreA = latestTests[a] ? normalizeScaleValue(latestTests[a]) : 3.2;
@@ -462,10 +611,8 @@
       return scoreA - scoreB;
     });
 
-    // Interleave exercises round-robin across selected regions
     const buckets = sortedRegions.map((reg) => {
       const list = DATA.exercises.filter((e) => e.region === reg);
-      // Deterministic shuffle shift
       return list.map((_, idx) => list[(idx + planShuffleSeed) % list.length]);
     });
 
@@ -478,7 +625,6 @@
       });
     }
 
-    // Pick ideal count of main exercises to match mainBudgetSec cleanly
     const targetMainCount =
       mins <= 5 ? 2 : mins <= 10 ? 4 : mins <= 15 ? 6 : mins <= 20 ? 8 : 11;
     const chosenMain = [];
@@ -492,10 +638,11 @@
       });
     }
 
-    // Scale per-side workSec on main exercises so total session duration matches target mins
     const totalRestForMain = chosenMain.length * restSec;
     const totalSidesUnits = chosenMain.reduce((acc, ex) => acc + (ex.unilateral ? 2.15 : 1), 0);
-    const rawUnitSec = Math.round((mainBudgetSec - totalRestForMain) / Math.max(1, totalSidesUnits));
+    const rawUnitSec = Math.round(
+      (mainBudgetSec - totalRestForMain) / Math.max(1, totalSidesUnits)
+    );
     const unitSec = Math.max(22, Math.min(55, rawUnitSec));
 
     const mainItems = chosenMain.map((ex) => ({
@@ -505,7 +652,6 @@
 
     currentGeneratedPlan = [...warmupItems, ...mainItems, ...teardownItems];
 
-    // Render summary header, proportional bar & timeline
     const regionLabelSummary =
       regions.length === ALL_BODY_IDS.length
         ? 'Full Body'
@@ -560,13 +706,65 @@
       .join('');
   }
 
-  // -------------------- 2. HANDS-FREE AUTOMATED SESSION ENGINE --------------------
-  function openHandsFreeSession(planQueue, title) {
-    stopHandsFreeLoop();
+  // -------------------- 2. HANDS-FREE 3D STUDIO PLAYER --------------------
+  function ensureStudioTrainer(initialExerciseId) {
+    const stageEl = document.getElementById('player-anim-box');
+    if (!stageEl) return null;
+
+    if (!studioTrainer) {
+      studioTrainer = new window.TrainerAnimationEngine(stageEl, {
+        glbUrl: './models/coach-male.glb?v=2',
+        initialExercise: initialExerciseId || 'seated-neck-stretch',
+        onCueChange: (cue) => {
+          const cueTxt = document.getElementById('player-stage-cue-txt');
+          if (cueTxt && cue) cueTxt.textContent = cue;
+        }
+      });
+      window.__movewellStudioTrainer = studioTrainer;
+      studioTrainer.whenReady(() => {
+        if (player.isOpen) {
+          studioTrainer.resize();
+          const curItem = player.queue[player.queueIndex];
+          if (curItem) studioTrainer.setExercise(curItem.id);
+        }
+      });
+    } else {
+      studioTrainer.setTabActive(true);
+      studioTrainer.setPaused(false);
+      studioTrainer.setExercise(initialExerciseId || 'seated-neck-stretch');
+      requestAnimationFrame(() => studioTrainer.resize());
+    }
+
+    syncStudioPlayerControlButtons();
+    return studioTrainer;
+  }
+
+  function syncStudioPlayerControlButtons() {
+    const camBtn = document.getElementById('btn-player-cam');
+    const spdBtn = document.getElementById('btn-player-speed');
+    const focBtn = document.getElementById('btn-player-focus');
+    if (camBtn) camBtn.textContent = CAMERA_CYCLE[cameraCycleIdx].label;
+    if (spdBtn) spdBtn.textContent = SPEED_CYCLE[speedCycleIdx].label;
+    if (focBtn && studioTrainer) {
+      focBtn.classList.toggle('is-active', !!studioTrainer.showMuscleHighlight);
+    }
+  }
+
+  function stopMusicPreviewIfRunning() {
     if (isPreviewingMusic) {
       isPreviewingMusic = false;
       clearTimeout(musicPreviewTimeout);
+      const previewBtn = document.getElementById('btn-preview-music');
+      if (previewBtn) previewBtn.textContent = '🎵 Preview Music';
     }
+  }
+
+  function openHandsFreeSession(planQueue, title) {
+    if (!Array.isArray(planQueue) || planQueue.length === 0) return;
+
+    stopHandsFreeLoop();
+    stopMusicPreviewIfRunning();
+    cardGuideSeq++;
 
     player.isOpen = true;
     player.sessionTitle = title || 'Hands-Free Mobility Session';
@@ -582,12 +780,30 @@
     player.totalCompletedMoves = 0;
     player.totalActiveSecLogged = 0;
 
+    // Close any open popovers
+    const cueDrawer = document.getElementById('player-cue-drawer');
+    const audioDrawer = document.getElementById('player-audio-drawer');
+    if (cueDrawer) cueDrawer.style.display = 'none';
+    if (audioDrawer) audioDrawer.style.display = 'none';
+    const cueBtn = document.getElementById('btn-toggle-cue-drawer');
+    const audBtn = document.getElementById('btn-toggle-audio-drawer');
+    if (cueBtn) cueBtn.classList.remove('is-active');
+    if (audBtn) audBtn.classList.remove('is-active');
+
     document.getElementById('player-active-view').style.display = 'flex';
     document.getElementById('player-complete-view').style.display = 'none';
     document.getElementById('modal-player').classList.add('is-open');
 
+    // Mount / wake single live 3D Studio Trainer
+    ensureStudioTrainer(player.queue[0].id);
+
     requestWakeLock();
-    MEDIA.MusicEngine.start(state.prefs.musicStyle, state.prefs.musicVol);
+    if (state.prefs.musicStyle !== 'off') {
+      musicEngine.setVolume(state.prefs.musicVol);
+      musicEngine.play(state.prefs.musicStyle);
+    } else {
+      musicEngine.stop();
+    }
 
     startExercisePrepStage(0, true);
   }
@@ -596,39 +812,61 @@
     clearInterval(player.intervalId);
     player.queueIndex = idx;
     const item = player.queue[idx];
+    if (!item) return;
+
     player.stage = 'prep';
     player.stageTotalSec = isFirstOfSession ? Math.max(9, player.restSec) : player.restSec;
     player.remainingSec = player.stageTotalSec;
     player.halfwaySpoken = false;
+    player.tenSecSpoken = false;
+    player.countdownSpoken = false;
     player.isRunning = true;
+
+    if (studioTrainer) {
+      studioTrainer.setExercise(item.id);
+      studioTrainer.setPaused(false);
+    }
+
+    // Preload current + upcoming drill neural MP3 clips
+    voiceEngine.preloadExerciseClips(item.id);
+    if (player.queue[idx + 1]) {
+      voiceEngine.preloadExerciseClips(player.queue[idx + 1].id);
+    }
 
     renderPlayerStageUI();
 
-    const introPrefix = isFirstOfSession
-      ? `Starting ${player.sessionTitle}. First up, ${item.phaseLabel}: ${item.name}. `
-      : `Rest and get ready for ${item.phaseLabel}: ${item.name}. `;
-    MEDIA.VoiceCoach.speak(`${introPrefix}${item.steps[0] || ''}`);
+    if (state.prefs.voiceProfile !== 'off') {
+      voiceEngine.speakClip(`setup-${item.id}`);
+    } else {
+      const sub = document.getElementById('player-voice-subtitle');
+      if (sub) sub.textContent = item.steps[0] || 'Get into position.';
+    }
 
     player.intervalId = setInterval(tickHandsFreeEngine, 1000);
   }
 
   function enterWorkStage(sideMode) {
     const item = player.queue[player.queueIndex];
+    if (!item) return;
+
     player.stage = sideMode; // 'work_left' | 'work_right' | 'work_both'
     player.stageTotalSec = item.workSec;
     player.remainingSec = item.workSec;
     player.halfwaySpoken = false;
+    player.tenSecSpoken = false;
 
     playChime('start');
     triggerHaptic(45);
     renderPlayerStageUI();
 
-    if (sideMode === 'work_left') {
-      MEDIA.VoiceCoach.speak(`Begin left side. ${item.name}.`);
-    } else if (sideMode === 'work_right') {
-      MEDIA.VoiceCoach.speak(`Begin right side. Smooth, steady breathing.`);
-    } else {
-      MEDIA.VoiceCoach.speak(`Begin. ${item.prescriptionText || ''}`);
+    if (state.prefs.voiceProfile !== 'off') {
+      const startClip =
+        sideMode === 'work_left'
+          ? 'begin-left'
+          : sideMode === 'work_right'
+          ? 'begin-right'
+          : 'begin-both';
+      voiceEngine.speakClip(startClip);
     }
   }
 
@@ -636,10 +874,15 @@
     player.stage = 'switch_side';
     player.stageTotalSec = 6;
     player.remainingSec = 6;
+    player.countdownSpoken = false;
+
     playChime('switch');
     triggerHaptic([60, 50, 60]);
     renderPlayerStageUI();
-    MEDIA.VoiceCoach.speak('Switch sides. Prepare for your right side.');
+
+    if (state.prefs.voiceProfile !== 'off') {
+      voiceEngine.speakClip('switch-sides');
+    }
   }
 
   function tickHandsFreeEngine() {
@@ -650,29 +893,49 @@
     if (player.remainingSec > 0) {
       player.remainingSec -= 1;
 
-      // Soft 3-2-1 countdown audio ticks
-      if (player.remainingSec > 0 && player.remainingSec <= 3) {
-        playChime('countdown');
-      }
-
-      // Mid-exercise spoken coaching cue
       const isWork =
         player.stage === 'work_left' ||
         player.stage === 'work_right' ||
         player.stage === 'work_both';
 
+      // Prep 3-2-1 Neural Voice Countdown or Chime ticks
+      if (player.stage === 'prep' && player.remainingSec === 3 && !player.countdownSpoken) {
+        player.countdownSpoken = true;
+        if (state.prefs.voiceProfile !== 'off') {
+          voiceEngine.speakClip('countdown-321');
+        } else {
+          playChime('countdown');
+        }
+      } else if (player.remainingSec > 0 && player.remainingSec <= 3 && player.stage !== 'prep') {
+        playChime('countdown');
+      } else if (player.stage === 'prep' && player.remainingSec > 0 && player.remainingSec <= 2 && state.prefs.voiceProfile === 'off') {
+        playChime('countdown');
+      }
+
+      // Mid-exercise Neural Form Cue (spoken smoothly once during active hold)
       if (
         isWork &&
         !player.halfwaySpoken &&
-        player.stageTotalSec >= 20 &&
-        player.remainingSec === Math.floor(player.stageTotalSec / 2)
+        player.stageTotalSec >= 18 &&
+        player.remainingSec === Math.floor(player.stageTotalSec * 0.62)
       ) {
         player.halfwaySpoken = true;
-        const midCue =
-          player.stage === 'work_right'
-            ? item.safetyCue
-            : item.steps[1] || item.safetyCue;
-        MEDIA.VoiceCoach.speak(midCue, { interrupt: false });
+        if (state.prefs.voiceProfile !== 'off') {
+          voiceEngine.speakClip(`form-${item.id}`);
+        }
+      }
+
+      // Final 10 seconds neural encouragement cue on longer holds
+      if (
+        isWork &&
+        !player.tenSecSpoken &&
+        player.stageTotalSec >= 26 &&
+        player.remainingSec === 10
+      ) {
+        player.tenSecSpoken = true;
+        if (state.prefs.voiceProfile !== 'off' && !voiceEngine.isSpeaking) {
+          voiceEngine.speakClip('ten-seconds');
+        }
       }
 
       renderPlayerStageUI();
@@ -686,7 +949,6 @@
       } else if (player.stage === 'switch_side') {
         enterWorkStage('work_right');
       } else if (player.stage === 'work_both' || player.stage === 'work_right') {
-        // Auto-log completed drill hands-free!
         autoLogCompletedPlayerItem(item);
 
         if (player.queueIndex < player.queue.length - 1) {
@@ -735,14 +997,19 @@
     player.isRunning = false;
     player.stage = 'complete';
 
+    if (studioTrainer) {
+      studioTrainer.setPaused(true);
+      studioTrainer.setTabActive(false);
+    }
+
     playChime('complete');
     triggerHaptic([90, 60, 90, 60, 140]);
-    MEDIA.MusicEngine.stop();
+    musicEngine.stop();
     releaseWakeLock();
 
-    MEDIA.VoiceCoach.speak(
-      `Session complete! Great job completing ${player.totalCompletedMoves} mobility drills. Everything has been saved to your progress.`
-    );
+    if (state.prefs.voiceProfile !== 'off') {
+      voiceEngine.speakClip('session-complete');
+    }
 
     document.getElementById('player-step-badge').textContent = 'Session Finished';
     document.getElementById('player-title').textContent = player.sessionTitle;
@@ -762,17 +1029,7 @@
     if (!item) return;
 
     document.getElementById('player-step-badge').textContent =
-      `${item.phaseLabel} · ${player.queueIndex + 1}/${player.queue.length}`;
-
-    // Mount live 3D WebGL male trainer stage (isPlayer = true)
-    const animBox = document.getElementById('player-anim-box');
-    if (animBox.dataset.renderedId !== item.id) {
-      animBox.innerHTML = MEDIA.getExerciseAnimationSvg(item.id, item.name, true);
-      animBox.dataset.renderedId = item.id;
-      if (MEDIA.hydrateAnimations) {
-        requestAnimationFrame(() => MEDIA.hydrateAnimations(animBox));
-      }
-    }
+      `${item.phaseLabel.toUpperCase()} · ${player.queueIndex + 1}/${player.queue.length}`;
 
     const pill = document.getElementById('player-side-pill');
     const titleEl = document.getElementById('player-title');
@@ -782,13 +1039,21 @@
     if (player.stage === 'prep') {
       pill.textContent = `NEXT: ${item.name}`;
       titleEl.textContent = 'GET READY!';
-      shortCueEl.textContent = item.steps[0] ? item.steps[0].slice(0, 48) + '…' : 'Get in position';
-      cueEl.innerHTML = `<strong>${escapeHtml(item.name)}:</strong> ${escapeHtml(item.steps[0] || '')}<br/><span style="font-size:0.78rem; color:#5A626A;">Tip: ${escapeHtml(item.modification)}</span>`;
+      shortCueEl.textContent = item.steps[0]
+        ? item.steps[0].slice(0, 48) + '…'
+        : 'Get in position';
+      cueEl.innerHTML = `<strong>${escapeHtml(item.name)}:</strong> ${escapeHtml(
+        item.steps[0] || ''
+      )}<br/><span style="font-size:0.78rem; color:#5A626A;">Tip: ${escapeHtml(
+        item.modification
+      )}</span>`;
     } else if (player.stage === 'work_left') {
       pill.textContent = 'ACTIVE · LEFT SIDE';
       titleEl.textContent = item.name;
       shortCueEl.textContent = 'Left side · breathe steady';
-      cueEl.innerHTML = `<strong>Left Side:</strong> ${escapeHtml(item.steps[1] || item.steps[0])}`;
+      cueEl.innerHTML = `<strong>Left Side:</strong> ${escapeHtml(
+        item.steps[1] || item.steps[0]
+      )}`;
     } else if (player.stage === 'switch_side') {
       pill.textContent = 'TRANSITION';
       titleEl.textContent = 'SWITCH SIDES!';
@@ -803,10 +1068,14 @@
       pill.textContent = `ACTIVE · ${item.phaseLabel.toUpperCase()}`;
       titleEl.textContent = item.name;
       shortCueEl.textContent = item.prescriptionText || 'Smooth controlled motion';
-      cueEl.innerHTML = `<strong>Form Cue:</strong> ${escapeHtml(item.steps[1] || item.steps[0])}<br/><span style="font-size:0.78rem; color:#5A626A;">Safety: ${escapeHtml(item.safetyCue)}</span>`;
+      cueEl.innerHTML = `<strong>Form Cue:</strong> ${escapeHtml(
+        item.steps[1] || item.steps[0]
+      )}<br/><span style="font-size:0.78rem; color:#5A626A;">Safety: ${escapeHtml(
+        item.safetyCue
+      )}</span>`;
     }
 
-    // Segmented horizontal dashes (matching reference aesthetic)
+    // Segmented progress dashes
     const dashBar = document.getElementById('player-dash-bar');
     if (dashBar) {
       if (player.queue.length === 1) {
@@ -835,28 +1104,36 @@
       }
     }
 
-    // Highlight active anatomical body-system circle
+    // Highlight active anatomical body-system badge
     const reg = item.region;
     const lowerEl = document.getElementById('anat-badge-lower');
     const coreEl = document.getElementById('anat-badge-core');
     const upperEl = document.getElementById('anat-badge-upper');
-    if (lowerEl) lowerEl.classList.toggle('is-highlighted', ['hips', 'knees', 'ankles'].includes(reg));
+    if (lowerEl)
+      lowerEl.classList.toggle('is-highlighted', ['hips', 'knees', 'ankles'].includes(reg));
     if (coreEl) coreEl.classList.toggle('is-highlighted', ['spine', 'hips'].includes(reg));
-    if (upperEl) upperEl.classList.toggle('is-highlighted', ['neck', 'shoulders'].includes(reg));
+    if (upperEl)
+      upperEl.classList.toggle('is-highlighted', ['neck', 'shoulders'].includes(reg));
 
-    // Big Countdown Clock & Total Elapsed Time
+    // Big countdown clock & elapsed total
     const mins = Math.floor(player.remainingSec / 60);
     const secs = player.remainingSec % 60;
-    document.getElementById('player-timer-digits').textContent =
-      `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    document.getElementById('player-timer-digits').textContent = `${String(mins).padStart(
+      2,
+      '0'
+    )}:${String(secs).padStart(2, '0')}`;
 
     const elapsedCurrent = Math.max(0, player.stageTotalSec - player.remainingSec);
-    const totElapsed = player.totalActiveSecLogged + (player.stage.startsWith('work') ? elapsedCurrent : 0);
+    const totElapsed =
+      player.totalActiveSecLogged + (player.stage.startsWith('work') ? elapsedCurrent : 0);
     const elMins = Math.floor(totElapsed / 60);
     const elSecs = totElapsed % 60;
     const elSpan = document.getElementById('player-elapsed-total');
     if (elSpan) {
-      elSpan.textContent = `${String(elMins).padStart(2, '0')}:${String(elSecs).padStart(2, '0')}`;
+      elSpan.textContent = `${String(elMins).padStart(2, '0')}:${String(elSecs).padStart(
+        2,
+        '0'
+      )}`;
     }
 
     // Golden Transport Pill Fill Width
@@ -869,7 +1146,6 @@
       fillEl.style.width = `${Math.max(12, Math.round(ratio * 100))}%`;
     }
 
-    // Pause / Play SVG icon
     const iconSvg = document.getElementById('player-toggle-icon');
     if (iconSvg) {
       iconSvg.innerHTML = player.isRunning
@@ -884,19 +1160,25 @@
       player.intervalId = null;
     }
     player.isRunning = false;
-    MEDIA.VoiceCoach.stop();
-    MEDIA.MusicEngine.stop();
+    voiceEngine.stop();
+    musicEngine.stop();
+    if (studioTrainer) {
+      studioTrainer.setPaused(true);
+    }
     releaseWakeLock();
   }
 
   function closeHandsFreePlayer() {
     stopHandsFreeLoop();
     player.isOpen = false;
+    if (studioTrainer) {
+      studioTrainer.setTabActive(false);
+    }
     document.getElementById('modal-player').classList.remove('is-open');
     renderExerciseCards();
   }
 
-  // -------------------- Preset Flows & Animated Exercise Library --------------------
+  // -------------------- Preset Flows & 3D Exercise Library --------------------
   function renderFlows() {
     const container = document.getElementById('flows-container');
     if (!container) return;
@@ -929,7 +1211,12 @@
         const queue = flow.exerciseIds
           .map((id) => DATA.exercises.find((e) => e.id === id))
           .filter(Boolean)
-          .map((e) => ({ ...e, phase: 'main', phaseLabel: 'Guided Flow', workSec: e.holdSeconds || 30 }));
+          .map((e) => ({
+            ...e,
+            phase: 'main',
+            phaseLabel: 'Guided Flow',
+            workSec: e.holdSeconds || 30
+          }));
         if (queue.length) openHandsFreeSession(queue, flow.name);
       });
     });
@@ -966,7 +1253,8 @@
       g.classList.toggle('is-selected', g.dataset.region === activeRegionFilter);
     });
     const resetBtn = document.getElementById('btn-reset-body-filter');
-    if (resetBtn) resetBtn.style.display = activeRegionFilter === 'all' ? 'none' : 'inline-flex';
+    if (resetBtn)
+      resetBtn.style.display = activeRegionFilter === 'all' ? 'none' : 'inline-flex';
   }
 
   function setRegionFilter(regionId) {
@@ -1022,16 +1310,16 @@
 
     grid.innerHTML = filtered
       .map((ex) => {
-        const animSvg = MEDIA.getExerciseAnimationSvg(ex.id, ex.name);
         const isDoneToday = doneTodayIds.has(ex.id);
         return `
         <article class="exercise-card" id="card-${ex.id}">
           <div>
-            <!-- Live Animated SVG Visual Stage + Audio Instruction Button -->
+            <!-- Pre-baked 3D Studio Male Trainer Card + Neural Voice Button -->
             <div class="ex-anim-stage">
-              ${animSvg}
-              <button type="button" class="ex-audio-chip" data-speak-id="${ex.id}" aria-label="Listen to spoken audio instructions for ${escapeHtml(ex.name)}">
-                🔊 Audio Guide
+              <img class="ex-3d-thumb" src="./images/exercises/${ex.id}.jpg?v=4" alt="3D trainer demonstration of ${escapeHtml(ex.name)}" loading="lazy" width="480" height="360" />
+              <span class="ex-3d-pill">3D Studio</span>
+              <button type="button" class="ex-audio-chip" data-speak-id="${ex.id}" aria-label="Listen to Neural HD voice guide for ${escapeHtml(ex.name)}">
+                🔊 Neural Guide
               </button>
             </div>
 
@@ -1062,7 +1350,7 @@
 
           <div class="ex-actions">
             <button type="button" class="btn-primary" id="btn-guide-${ex.id}" data-guide-id="${ex.id}">
-              ▶ Hands-Free Drill
+              ▶ 3D Hands-Free
             </button>
             <button type="button" class="btn-secondary" id="btn-log-${ex.id}" data-log-id="${ex.id}">
               + Log
@@ -1074,17 +1362,20 @@
       .join('');
 
     grid.querySelectorAll('[data-speak-id]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const ex = DATA.exercises.find((e) => e.id === btn.dataset.speakId);
         if (!ex) return;
         if (state.prefs.voiceProfile === 'off') {
-          state.prefs.voiceProfile = 'calm';
+          state.prefs.voiceProfile = 'andrew';
+          saveState();
           applyPreferences();
         }
-        MEDIA.VoiceCoach.speak(
-          `${ex.name}. ${ex.steps.join(' ')} Modification: ${ex.modification}. Safety tip: ${ex.safetyCue}`
-        );
-        showToast(`Speaking guide: ${ex.name}`);
+        const mySeq = ++cardGuideSeq;
+        showToast(`Neural Coach: ${ex.name}`);
+        const ok = await voiceEngine.speakClip(`setup-${ex.id}`);
+        if (ok && mySeq === cardGuideSeq && !player.isOpen) {
+          await voiceEngine.speakClip(`form-${ex.id}`);
+        }
       });
     });
 
@@ -1102,7 +1393,14 @@
         const ex = DATA.exercises.find((e) => e.id === btn.dataset.guideId);
         if (ex) {
           openHandsFreeSession(
-            [{ ...ex, phase: 'main', phaseLabel: ex.regionLabel, workSec: ex.holdSeconds || 30 }],
+            [
+              {
+                ...ex,
+                phase: 'main',
+                phaseLabel: ex.regionLabel,
+                workSec: ex.holdSeconds || 30
+              }
+            ],
             ex.name
           );
         }
@@ -1115,10 +1413,6 @@
         if (ex) openQuickLogModal(ex);
       });
     });
-
-    if (MEDIA.hydrateAnimations) {
-      requestAnimationFrame(() => MEDIA.hydrateAnimations(grid));
-    }
   }
 
   // -------------------- Quick Log Modal --------------------
@@ -1143,10 +1437,82 @@
     });
   }
 
-  // -------------------- 3. 5-POINT VISUAL SCALE MOBILITY TEST --------------------
-  function renderAssessmentsView() {
-    const latestByReg = getLatestTestsByRegion();
-    const firstByReg = getFirstTestsByRegion();
+  // -------------------- 3. OBJECTIVE 3D VISUAL MOBILITY TESTS --------------------
+  function commitVisualTestLog(test, level, milestone) {
+    const meta = VISUAL_TEST_META[test.id] || {
+      primaryRegion: 'hips',
+      regions: ['hips'],
+      regionLabel: test.region
+    };
+    const now = Date.now();
+    const todayKey = getLocalDateKey(now);
+
+    // Replace same-day log for the same objective test if updated within 2 minutes to avoid spam
+    const recentIdx = state.testLogs.findIndex(
+      (l) => l.testId === test.id && l.dateKey === todayKey && now - l.timestamp < 120000
+    );
+
+    const entry = {
+      id: `vtest_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: now,
+      dateKey: todayKey,
+      testId: test.id,
+      testName: test.title,
+      region: meta.primaryRegion,
+      regions: meta.regions,
+      regionLabel: meta.regionLabel,
+      scale: level,
+      rawValue: level,
+      unit: '/ 5',
+      level,
+      levelLabel: milestone ? milestone.badge : `Milestone ${level}`,
+      landmark: milestone ? milestone.landmark : ''
+    };
+
+    if (recentIdx >= 0) {
+      state.testLogs[recentIdx] = entry;
+    } else {
+      state.testLogs.unshift(entry);
+    }
+
+    saveState();
+    updateHeroMetrics();
+  }
+
+  function upsertScoreSnapshot(forceNew = false) {
+    const sc = computeOverallMobilityScore();
+    if (sc === null) return null;
+    const now = Date.now();
+    const todayKey = getLocalDateKey(now);
+    const last = state.scoreSnapshots[state.scoreSnapshots.length - 1];
+
+    if (!forceNew && last && last.dateKey === todayKey) {
+      last.timestamp = now;
+      last.score = sc;
+    } else {
+      state.scoreSnapshots.push({
+        timestamp: now,
+        dateKey: todayKey,
+        score: sc
+      });
+    }
+    saveState();
+    updateHeroMetrics();
+    return sc;
+  }
+
+  function handleVisualTestSelection({ test, level, milestone }) {
+    triggerHaptic(24);
+    commitVisualTestLog(test, level, milestone);
+    upsertScoreSnapshot(false);
+    renderAssessmentsHeaderAndSummary();
+    showToast(`Saved ${test.title}: ${level}/5 · ${milestone.badge}`);
+  }
+
+  function renderAssessmentsHeaderAndSummary() {
+    const latestObj = getLatestVisualTestsByTestId();
+    const firstObj = getFirstVisualTestsByTestId();
+    const loggedCount = Object.keys(latestObj).length;
     const score = computeOverallMobilityScore();
 
     const scoreNumEl = document.getElementById('overall-score-number');
@@ -1156,13 +1522,13 @@
 
     const circumference = 282.7;
     if (score === null) {
-      scoreNumEl.textContent = '--';
-      scoreArcEl.style.strokeDashoffset = String(circumference);
-      badgeEl.textContent = '0 of 6 Regions Checked';
+      if (scoreNumEl) scoreNumEl.textContent = '--';
+      if (scoreArcEl) scoreArcEl.style.strokeDashoffset = String(circumference);
+      if (badgeEl) badgeEl.textContent = '0 of 4 Tests Logged';
     } else {
-      scoreNumEl.textContent = String(score);
-      scoreArcEl.style.strokeDashoffset = String(circumference * (1 - score / 100));
-      const count = Object.keys(latestByReg).length;
+      if (scoreNumEl) scoreNumEl.textContent = String(score);
+      if (scoreArcEl)
+        scoreArcEl.style.strokeDashoffset = String(circumference * (1 - score / 100));
       const tierTxt =
         score >= 85
           ? 'Supple 48+ Range'
@@ -1171,376 +1537,197 @@
           : score >= 50
           ? 'Developing Range'
           : 'Priority Stiffness Focus';
-      badgeEl.textContent = `${tierTxt} (${count}/6 checked)`;
+      if (badgeEl) badgeEl.textContent = `${tierTxt} (${loggedCount}/4 visual tests)`;
 
-      const weakest = Object.values(latestByReg).sort(
+      const objEntries = Object.values(latestObj).sort(
         (a, b) => normalizeScaleValue(a) - normalizeScaleValue(b)
-      )[0];
-      if (weakest && normalizeScaleValue(weakest) <= 3) {
-        adviceEl.textContent = `Lowest scale status: ${weakest.regionLabel} (${normalizeScaleValue(weakest)}/5 · ${weakest.levelLabel}). Tap "Prepare Session from Results" below to build a custom Warm-Up + Mobility + Tear-Down workout targeting it!`;
-      } else {
-        adviceEl.textContent = `Great mobility across your checked joints! Re-take the 1–5 visual scale checkup every 2–3 weeks to detect range improvements.`;
+      );
+      const weakest = objEntries[0];
+      if (adviceEl) {
+        if (weakest && normalizeScaleValue(weakest) <= 3) {
+          adviceEl.textContent = `Tightest objective landmark: ${weakest.testName} (${normalizeScaleValue(
+            weakest
+          )}/5 · ${weakest.levelLabel}). Tap "Prepare Session for Tightest" to target those joints automatically.`;
+        } else if (loggedCount < 4) {
+          adviceEl.textContent = `Logged ${loggedCount} of 4 visual tests. Tap the remaining test tabs below to complete your full objective baseline.`;
+        } else {
+          adviceEl.textContent = `All 4 objective 3D posture tests logged! Re-test every 2–3 weeks to see concrete physical landmark gains.`;
+        }
       }
     }
 
-    const grid = document.getElementById('mobility-tests-grid');
-    grid.innerHTML = DATA.tests
-      .map((test) => {
-        const latest = latestByReg[test.region];
-        const first = firstByReg[test.region];
-        const curScale = latest ? normalizeScaleValue(latest) : 0;
-        const pickedOpt = test.scaleOptions.find((o) => o.scale === curScale);
-
-        let pillHtml = '<span class="level-pill level-untested">Not Checked Yet</span>';
-        let deltaHtml = '';
-
-        if (latest && pickedOpt) {
-          pillHtml = `<span class="level-pill level-${curScale}">Scale ${curScale}/5 · ${escapeHtml(pickedOpt.label)}</span>`;
-          if (first && first.id !== latest.id) {
-            const diff = curScale - normalizeScaleValue(first);
-            if (diff !== 0) {
-              deltaHtml = `<span class="done-today-tag" style="margin-left:5px;">${diff > 0 ? '↑ +' : ''}${diff} on scale</span>`;
+    // 4 Objective Test Category Switcher Buttons
+    const catsEl = document.getElementById('app-vtest-cats');
+    if (catsEl) {
+      catsEl.innerHTML = visualTestsEngine.tests
+        .map((t) => {
+          const meta = VISUAL_TEST_META[t.id];
+          const latest = latestObj[t.id];
+          const first = firstObj[t.id];
+          const isActive = t.id === activeVisualTestId;
+          let statusTxt = 'Not logged yet';
+          let deltaHtml = '';
+          if (latest) {
+            const lv = normalizeScaleValue(latest);
+            statusTxt = `Level ${lv}/5 · ${latest.levelLabel}`;
+            if (first && first.id !== latest.id) {
+              const diff = lv - normalizeScaleValue(first);
+              if (diff > 0) {
+                deltaHtml = `<span class="done-today-tag" style="margin-left:4px;">↑ +${diff}</span>`;
+              }
             }
           }
-        }
-
-        const meterHtml = [1, 2, 3, 4, 5]
-          .map(
-            (n) =>
-              `<div class="scale-5-seg ${n <= curScale ? `is-filled s-${curScale}` : ''}"></div>`
-          )
-          .join('');
-
-        return `
-        <article class="test-card" id="test-card-${test.id}">
-          <div>
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
-              <span class="region-tag">${escapeHtml(test.regionLabel)}</span>
-              <div>${pillHtml}${deltaHtml}</div>
-            </div>
-            <h3 class="ex-title">${escapeHtml(test.name)}</h3>
-            <p class="ex-why" style="margin-bottom:6px;">${escapeHtml(test.shortPrompt)}</p>
-
-            <div class="scale-5-meter" aria-label="Scale ${curScale} out of 5">${meterHtml}</div>
-            <div class="scale-5-labels">
-              <span>1 · Very Tight</span>
-              <span>3 · Functional</span>
-              <span>5 · Supple</span>
-            </div>
-
-            ${
-              pickedOpt
-                ? `<div class="status-quote-box"><strong>Your status:</strong> "${escapeHtml(pickedOpt.looksLike)}"</div>`
-                : ''
-            }
-          </div>
-
-          <div style="display:flex; gap:8px;">
-            <button type="button" class="btn-primary" id="btn-run-${test.id}" data-test-id="${test.id}">
-              ${latest ? 'Update Scale (1–5)' : 'Pick My Status (1–5)'}
-            </button>
-            <button type="button" class="btn-secondary" data-jump-region="${test.region}">
-              Drills →
-            </button>
-          </div>
-        </article>
-      `;
-      })
-      .join('');
-
-    grid.querySelectorAll('[data-test-id]').forEach((btn) => {
-      btn.addEventListener('click', () => openScaleTestWizard(btn.dataset.testId));
-    });
-
-    grid.querySelectorAll('[data-jump-region]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        setRegionFilter(btn.dataset.jumpRegion);
-        switchTab('exercises');
-      });
-    });
-  }
-
-  function openScaleTestWizard(singleTestId) {
-    stopWizardHelperTimer();
-    const latestByReg = getLatestTestsByRegion();
-
-    if (singleTestId) {
-      const found = DATA.tests.find((t) => t.id === singleTestId);
-      if (!found) return;
-      wizard.mode = 'single';
-      wizard.tests = [found];
-    } else {
-      wizard.mode = 'full';
-      wizard.tests = [...DATA.tests];
-    }
-
-    wizard.stepIndex = 0;
-    wizard.picks = {};
-    wizard.tests.forEach((t) => {
-      const prev = latestByReg[t.region];
-      wizard.picks[t.id] = prev ? normalizeScaleValue(prev) : 3;
-    });
-
-    renderWizardCurrentStep();
-    document.getElementById('modal-test-runner').classList.add('is-open');
-  }
-
-  function renderWizardCurrentStep() {
-    stopWizardHelperTimer();
-    const dotsEl = document.getElementById('test-wizard-dots');
-    const box = document.getElementById('test-interactive-widget');
-
-    // Summary report screen after completing full 6-step test
-    if (wizard.stepIndex >= wizard.tests.length) {
-      dotsEl.style.display = 'none';
-      document.getElementById('test-modal-region').textContent = 'Checkup Complete';
-      document.getElementById('test-modal-title').textContent = 'Your 48+ Mobility Scale Snapshot';
-
-      const newScore = computeOverallMobilityScore();
-      const latestByReg = getLatestTestsByRegion();
-
-      box.innerHTML = `
-        <div style="text-align:center; padding:8px 0 14px;">
-          <div class="rep-big-num" style="color:var(--brand-primary); font-size:2.4rem;">${newScore ?? '--'} / 100</div>
-          <span class="rep-unit-lbl">Updated Overall Mobility Index</span>
-        </div>
-
-        <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:16px;">
-          ${DATA.tests
-            .map((t) => {
-              const entry = latestByReg[t.region];
-              const sc = entry ? normalizeScaleValue(entry) : 3;
-              const opt = t.scaleOptions.find((o) => o.scale === sc);
-              return `
-              <div class="timeline-row">
-                <div>
-                  <span class="timeline-ex-name">${escapeHtml(t.regionLabel)}</span>
-                  <div style="font-size:0.78rem; color:var(--ink-muted);">${escapeHtml(opt ? opt.summary : '')}</div>
-                </div>
-                <span class="level-pill level-${sc}">Scale ${sc}/5 · ${escapeHtml(opt ? opt.label : '')}</span>
-              </div>
-            `;
-            })
-            .join('')}
-        </div>
-
-        <div style="display:flex; flex-direction:column; gap:8px;">
-          <button type="button" id="btn-wizard-build-session" class="btn-primary btn-warm" style="width:100%;">
-            Prepare Session for Tightest Areas →
+          return `
+          <button type="button" role="tab" aria-selected="${isActive}"
+            class="vtest-cat-btn ${isActive ? 'is-active' : ''}"
+            data-vtest-tab="${t.id}">
+            <span class="vtest-cat-name">${escapeHtml(meta ? meta.shortName : t.title)}</span>
+            <span class="vtest-cat-meta">${escapeHtml(statusTxt)}${deltaHtml}</span>
           </button>
-          <button type="button" id="btn-wizard-done" class="btn-secondary" style="width:100%;">
-            Done
-          </button>
-        </div>
-      `;
-
-      document.getElementById('btn-wizard-build-session').addEventListener('click', () => {
-        document.getElementById('modal-test-runner').classList.remove('is-open');
-        focusTightestRegionsInBuilder();
-        switchTab('session');
-      });
-      document.getElementById('btn-wizard-done').addEventListener('click', () => {
-        document.getElementById('modal-test-runner').classList.remove('is-open');
-      });
-      return;
-    }
-
-    const test = wizard.tests[wizard.stepIndex];
-    const pickedScale = wizard.picks[test.id] || 3;
-    const prevEntry = getLatestTestsByRegion()[test.region];
-    const prevScale = prevEntry ? normalizeScaleValue(prevEntry) : null;
-
-    if (wizard.mode === 'full') {
-      dotsEl.style.display = 'grid';
-      dotsEl.innerHTML = wizard.tests
-        .map(
-          (_, i) =>
-            `<div class="wizard-dot ${i < wizard.stepIndex ? 'is-done' : i === wizard.stepIndex ? 'is-current' : ''}"></div>`
-        )
+        `;
+        })
         .join('');
-      document.getElementById('test-modal-region').textContent =
-        `Step ${wizard.stepIndex + 1} of ${wizard.tests.length} · ${test.regionLabel}`;
-    } else {
-      dotsEl.style.display = 'none';
-      document.getElementById('test-modal-region').textContent = `${test.regionLabel} Scale Check`;
-    }
 
-    document.getElementById('test-modal-title').textContent = test.name;
-
-    const helperTimerHtml = test.helperTimerSec
-      ? `
-      <div style="display:flex; align-items:center; justify-content:space-between; padding:8px 12px; background:var(--bg-canvas); border:1px solid var(--border-hairline); border-radius:var(--radius-sm); margin-top:8px;">
-        <span style="font-size:0.8rem; font-weight:600;">Optional balance timer: <strong id="wiz-timer-lbl" style="font-family:var(--font-mono);">0.0s</strong></span>
-        <button type="button" id="btn-wiz-helper-timer" class="btn-secondary" style="min-height:32px; padding:0 10px; font-size:0.76rem;">⏱ Start Timer</button>
-      </div>
-    `
-      : '';
-
-    box.innerHTML = `
-      <div style="background:var(--bg-amber-soft); padding:11px 13px; border-radius:var(--radius-md); font-size:0.85rem; margin-bottom:10px;">
-        <strong>Try this now:</strong> ${escapeHtml(test.shortPrompt)}
-        ${helperTimerHtml}
-      </div>
-
-      <span class="field-label" style="display:block;">Pick what your status looks like right now (1 to 5):</span>
-
-      <div class="scale-options-stack">
-        ${test.scaleOptions
-          .map((opt) => {
-            const isPicked = pickedScale === opt.scale;
-            const wasPrev = prevScale === opt.scale;
-            return `
-            <button type="button" class="scale-option-card ${isPicked ? 'is-picked' : ''}" data-pick-scale="${opt.scale}">
-              <div class="scale-num-badge b-${opt.scale}">${opt.scale}/5</div>
-              <div style="flex:1;">
-                <div class="scale-opt-head">
-                  <span class="scale-opt-title">${escapeHtml(opt.label)}</span>
-                  <span class="scale-opt-summary">${escapeHtml(opt.summary)}${wasPrev ? ' · Last pick' : ''}</span>
-                </div>
-                <p class="scale-opt-desc">${escapeHtml(opt.looksLike)}</p>
-              </div>
-            </button>
-          `;
-          })
-          .join('')}
-      </div>
-
-      <div style="display:flex; gap:8px;">
-        ${
-          wizard.mode === 'full' && wizard.stepIndex > 0
-            ? `<button type="button" id="btn-wiz-back" class="btn-secondary">← Back</button>`
-            : ''
-        }
-        <button type="button" id="btn-wiz-next" class="btn-primary" style="flex:1;">
-          ${
-            wizard.mode === 'single'
-              ? 'Save My Mobility Status'
-              : wizard.stepIndex === wizard.tests.length - 1
-              ? 'Finish & View Results'
-              : 'Save & Next Body Part →'
-          }
-        </button>
-      </div>
-    `;
-
-    box.querySelectorAll('[data-pick-scale]').forEach((card) => {
-      card.addEventListener('click', () => {
-        wizard.picks[test.id] = Number(card.dataset.pickScale);
-        triggerHaptic(20);
-        renderWizardCurrentStep();
-      });
-    });
-
-    const helperBtn = document.getElementById('btn-wiz-helper-timer');
-    if (helperBtn) {
-      let running = false;
-      let tenths = 0;
-      helperBtn.addEventListener('click', () => {
-        if (running) {
-          stopWizardHelperTimer();
-          running = false;
-          helperBtn.textContent = '⏱ Restart';
-          return;
-        }
-        tenths = 0;
-        running = true;
-        helperBtn.textContent = 'Stop';
-        wizard.helperTimerId = setInterval(() => {
-          tenths += 1;
-          const lbl = document.getElementById('wiz-timer-lbl');
-          if (lbl) lbl.textContent = `${(tenths / 10).toFixed(1)}s`;
-        }, 100);
-      });
-    }
-
-    const backBtn = document.getElementById('btn-wiz-back');
-    if (backBtn) {
-      backBtn.addEventListener('click', () => {
-        wizard.stepIndex -= 1;
-        renderWizardCurrentStep();
-      });
-    }
-
-    document.getElementById('btn-wiz-next').addEventListener('click', () => {
-      commitSingleTestScale(test, wizard.picks[test.id]);
-      if (wizard.mode === 'single') {
-        appendOverallScoreSnapshot();
-        document.getElementById('modal-test-runner').classList.remove('is-open');
-        renderAssessmentsView();
-        showToast(`Saved ${test.regionLabel}: Scale ${wizard.picks[test.id]}/5`);
-      } else {
-        wizard.stepIndex += 1;
-        if (wizard.stepIndex >= wizard.tests.length) {
-          appendOverallScoreSnapshot();
+      catsEl.querySelectorAll('[data-vtest-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeVisualTestId = btn.dataset.vtestTab;
           renderAssessmentsView();
-        }
-        renderWizardCurrentStep();
+        });
+      });
+    }
+
+    // Objective Baseline Summary Rows
+    const summaryEl = document.getElementById('app-vtest-summary-rows');
+    if (summaryEl) {
+      summaryEl.innerHTML = visualTestsEngine.tests
+        .map((t) => {
+          const meta = VISUAL_TEST_META[t.id];
+          const latest = latestObj[t.id];
+          const lv = latest ? normalizeScaleValue(latest) : 0;
+          const badgeHtml = latest
+            ? `<span class="level-pill level-${lv}">${lv}/5 · ${escapeHtml(latest.levelLabel)}</span>`
+            : `<span class="level-pill level-untested">Tap to pick</span>`;
+          const subTxt = latest
+            ? `${latest.landmark || latest.levelLabel} · ${formatShortDate(latest.timestamp)}`
+            : t.region;
+
+          return `
+          <div class="vtest-summary-row" data-jump-vtest="${t.id}" style="cursor:pointer;">
+            <div>
+              <div class="vtest-summary-title">${escapeHtml(t.title)}</div>
+              <div class="vtest-summary-sub">${escapeHtml(subTxt)}</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+              ${badgeHtml}
+              <button type="button" class="btn-secondary" data-jump-region="${meta.primaryRegion}" style="min-height:32px; padding:0 10px; font-size:0.75rem;">
+                Drills →
+              </button>
+            </div>
+          </div>
+        `;
+        })
+        .join('');
+
+      summaryEl.querySelectorAll('[data-jump-vtest]').forEach((row) => {
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('[data-jump-region]')) return;
+          activeVisualTestId = row.dataset.jumpVtest;
+          renderAssessmentsView();
+          const mount = document.getElementById('app-vtest-mount');
+          if (mount) mount.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      });
+
+      summaryEl.querySelectorAll('[data-jump-region]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          setRegionFilter(btn.dataset.jumpRegion);
+          switchTab('exercises');
+        });
+      });
+    }
+  }
+
+  function renderAssessmentsView() {
+    const latestObj = getLatestVisualTestsByTestId();
+    // Sync engine selections with user's saved milestones
+    OBJECTIVE_TEST_IDS.forEach((tid) => {
+      if (latestObj[tid]) {
+        visualTestsEngine.selections[tid] = normalizeScaleValue(latestObj[tid]);
       }
     });
-  }
 
-  function stopWizardHelperTimer() {
-    if (wizard.helperTimerId) {
-      clearInterval(wizard.helperTimerId);
-      wizard.helperTimerId = null;
+    renderAssessmentsHeaderAndSummary();
+
+    const mountEl = document.getElementById('app-vtest-mount');
+    if (mountEl) {
+      visualTestsEngine.renderInto(mountEl, activeVisualTestId);
     }
   }
 
-  function commitSingleTestScale(test, scaleNum) {
-    const opt = test.scaleOptions.find((o) => o.scale === scaleNum) || test.scaleOptions[2];
-    const now = Date.now();
-    state.testLogs.unshift({
-      id: `tst_${now}_${Math.random().toString(36).slice(2, 6)}`,
-      timestamp: now,
-      dateKey: getLocalDateKey(now),
-      testId: test.id,
-      testName: test.name,
-      region: test.region,
-      regionLabel: test.regionLabel,
-      scale: opt.scale,
-      rawValue: opt.scale,
-      unit: '/ 5',
-      level: opt.scale,
-      levelLabel: opt.label
+  function saveFullVisualCheckupSnapshot() {
+    const latestObj = getLatestVisualTestsByTestId();
+    // Ensure any test currently selected in the UI is logged into testLogs
+    visualTestsEngine.tests.forEach((t) => {
+      const lv = visualTestsEngine.selections[t.id] || 2;
+      const m = t.milestones.find((x) => x.level === lv) || t.milestones[1];
+      if (!latestObj[t.id] || normalizeScaleValue(latestObj[t.id]) !== lv) {
+        commitVisualTestLog(t, lv, m);
+      }
     });
-    saveState();
-    updateHeroMetrics();
-  }
-
-  function appendOverallScoreSnapshot() {
-    const sc = computeOverallMobilityScore();
-    if (sc !== null) {
-      const now = Date.now();
-      state.scoreSnapshots.push({
-        timestamp: now,
-        dateKey: getLocalDateKey(now),
-        score: sc
-      });
-      saveState();
-      updateHeroMetrics();
-    }
+    const sc = upsertScoreSnapshot(true);
+    renderAssessmentsView();
+    triggerHaptic([40, 30, 60]);
+    showToast(`Checkup snapshot saved! Mobility Index: ${sc ?? '--'}/100`);
   }
 
   function focusTightestRegionsInBuilder() {
-    const latest = Object.values(getLatestTestsByRegion());
-    if (latest.length === 0) {
-      showToast('Take the 1–5 Mobility Scale Test first so we know your tightest areas!');
+    const latestObj = Object.values(getLatestVisualTestsByTestId());
+    if (latestObj.length > 0) {
+      latestObj.sort((a, b) => normalizeScaleValue(a) - normalizeScaleValue(b));
+      const targetSet = new Set();
+      latestObj.forEach((log) => {
+        if (targetSet.size >= 3) return;
+        const meta = VISUAL_TEST_META[log.testId];
+        if (meta) {
+          meta.regions.forEach((r) => {
+            if (targetSet.size < 3) targetSet.add(r);
+          });
+        }
+      });
+      state.prefs.builderRegions = Array.from(targetSet);
+      saveState();
+      renderSessionBuilder();
+      showToast('Focused session on your tightest visual test areas');
+      return;
+    }
+
+    const latestReg = Object.values(getLatestTestsByRegion());
+    if (latestReg.length === 0) {
+      showToast('Pick a 3D Visual Mobility Test milestone first so we know your tightest areas!');
       switchTab('assess');
       return;
     }
-    latest.sort((a, b) => normalizeScaleValue(a) - normalizeScaleValue(b));
-    const lowest = latest.slice(0, Math.min(3, latest.length)).map((x) => x.region);
-    state.prefs.builderRegions = lowest;
+    latestReg.sort((a, b) => normalizeScaleValue(a) - normalizeScaleValue(b));
+    state.prefs.builderRegions = latestReg
+      .slice(0, Math.min(3, latestReg.length))
+      .map((x) => x.region);
     saveState();
     renderSessionBuilder();
-    showToast(`Focused session on your tightest regions`);
+    showToast('Focused session on your tightest regions');
   }
 
   // -------------------- 4. PROGRESS & ANALYTICS VIEW --------------------
   function renderProgressView() {
     const totalSessions = state.exerciseLogs.length;
-    const totalReps = state.exerciseLogs.reduce((acc, l) => acc + (Number(l.totalReps) || 0), 0);
-    const totalSecs = state.exerciseLogs.reduce((acc, l) => acc + (Number(l.durationSec) || 0), 0);
+    const totalReps = state.exerciseLogs.reduce(
+      (acc, l) => acc + (Number(l.totalReps) || 0),
+      0
+    );
+    const totalSecs = state.exerciseLogs.reduce(
+      (acc, l) => acc + (Number(l.durationSec) || 0),
+      0
+    );
 
     document.getElementById('prog-total-sessions').textContent = String(totalSessions);
     document.getElementById('prog-total-reps').textContent = String(totalReps);
@@ -1589,10 +1776,10 @@
 
     const pts = state.scoreSnapshots.slice(-10);
     if (pts.length === 0) {
-      cap.textContent = 'Take the 1–5 Visual Scale Test to plot your baseline score.';
+      cap.textContent = 'Complete the 3D Visual Mobility Tests to plot your baseline score.';
       wrap.innerHTML = `
         <div style="height:100%; display:flex; align-items:center; justify-content:center; background:var(--bg-canvas); border-radius:var(--radius-md); border:1px dashed var(--border-strong); font-size:0.84rem; color:var(--ink-muted);">
-          No mobility test snapshots yet
+          No visual mobility test snapshots yet
         </div>
       `;
       return;
@@ -1662,7 +1849,9 @@
         const cnt = counts[reg.id];
         const pct = Math.round((cnt / maxCnt) * 100);
         const regTest = latestTests[reg.id];
-        const scaleNote = regTest ? ` · Scale ${normalizeScaleValue(regTest)}/5` : '';
+        const scaleNote = regTest
+          ? ` · ${normalizeScaleValue(regTest)}/5 (${regTest.levelLabel})`
+          : '';
         return `
         <div class="region-bar-row">
           <div class="region-bar-head">
@@ -1690,7 +1879,7 @@
     if (combined.length === 0) {
       list.innerHTML = `
         <div style="text-align:center; padding:20px 12px; color:var(--ink-muted); font-size:0.88rem;">
-          Your completed hands-free sessions, drills, repetitions, and 1–5 scale checkups will appear here.
+          Your completed hands-free sessions, drills, repetitions, and 3D visual mobility milestones will appear here.
         </div>
       `;
       return;
@@ -1703,15 +1892,16 @@
       .map((item) => {
         if (item.kind === 'test') {
           const sc = normalizeScaleValue(item);
+          const detailTxt = item.landmark || item.levelLabel;
           return `
           <div class="history-item">
             <div>
               <div class="history-item-title">
-                <span class="level-pill level-${sc}" style="margin-right:6px;">Scale ${sc}/5</span>
+                <span class="level-pill level-${sc}" style="margin-right:6px;">${sc}/5 · ${escapeHtml(item.levelLabel)}</span>
                 ${escapeHtml(item.testName)}
               </div>
               <div class="history-item-meta">
-                ${escapeHtml(formatShortDate(item.timestamp))} · Status: ${escapeHtml(item.levelLabel)}
+                ${escapeHtml(formatShortDate(item.timestamp))} · ${escapeHtml(detailTxt)}
               </div>
             </div>
             <button type="button" class="delete-log-btn" data-del-kind="test" data-del-id="${item.id}" aria-label="Delete entry">✕</button>
@@ -1776,12 +1966,13 @@
           exerciseLogs: Array.isArray(parsed.exerciseLogs) ? parsed.exerciseLogs : [],
           testLogs: Array.isArray(parsed.testLogs) ? parsed.testLogs : [],
           scoreSnapshots: Array.isArray(parsed.scoreSnapshots) ? parsed.scoreSnapshots : [],
-          prefs: Object.assign({}, defaultState.prefs, parsed.prefs || {})
+          prefs: migratePrefs(parsed.prefs)
         };
         saveState();
         applyPreferences();
         updateHeroMetrics();
         renderSessionBuilder();
+        renderAssessmentsView();
         renderProgressView();
         showToast('Backup restored successfully');
       } catch (_) {
@@ -1860,6 +2051,7 @@
     renderFlows();
     renderCategoryPills();
     renderExerciseCards();
+    renderAssessmentsView();
     setupPwaInstall();
 
     // Navigation Tabs
@@ -1894,13 +2086,15 @@
     document.getElementById('pref-music-vol').addEventListener('input', (e) => {
       state.prefs.musicVol = Number(e.target.value) / 100;
       document.getElementById('pref-music-vol-lbl').textContent = `${e.target.value}%`;
-      MEDIA.MusicEngine.setVolume(state.prefs.musicVol);
+      musicEngine.setVolume(state.prefs.musicVol);
       saveState();
     });
 
     // Voice & Music Selectors (both Builder & Live Player)
     ['builder-voice-select', 'player-voice-select'].forEach((id) => {
-      document.getElementById(id).addEventListener('change', (e) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('change', (e) => {
         state.prefs.voiceProfile = e.target.value;
         saveState();
         applyPreferences();
@@ -1908,52 +2102,51 @@
     });
 
     ['builder-music-select', 'player-music-select'].forEach((id) => {
-      document.getElementById(id).addEventListener('change', (e) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('change', (e) => {
         state.prefs.musicStyle = e.target.value;
         saveState();
         applyPreferences();
         if (player.isOpen && player.stage !== 'complete') {
-          if (state.prefs.musicStyle === 'off') MEDIA.MusicEngine.stop();
-          else if (player.isRunning) MEDIA.MusicEngine.start(state.prefs.musicStyle, state.prefs.musicVol);
+          if (state.prefs.musicStyle === 'off') musicEngine.stop();
+          else if (player.isRunning) musicEngine.play(state.prefs.musicStyle);
         } else if (isPreviewingMusic) {
-          MEDIA.MusicEngine.setStyle(state.prefs.musicStyle);
+          musicEngine.setTrack(state.prefs.musicStyle);
+          if (state.prefs.musicStyle === 'off') stopMusicPreviewIfRunning();
         }
       });
     });
 
     document.getElementById('btn-preview-voice').addEventListener('click', () => {
       if (state.prefs.voiceProfile === 'off') {
-        showToast('Select a voice option above first');
+        showToast('Select a Neural Coach voice above first');
         return;
       }
-      MEDIA.VoiceCoach.speak(
-        'Welcome to MoveWell 48 plus. Keep your breathing calm and smooth—I will guide every transition hands-free.'
-      );
+      voiceEngine.speakClip('welcome-demo');
     });
 
     document.getElementById('btn-preview-music').addEventListener('click', (e) => {
       const btn = e.currentTarget;
       if (isPreviewingMusic) {
-        MEDIA.MusicEngine.stop();
-        isPreviewingMusic = false;
-        clearTimeout(musicPreviewTimeout);
-        btn.textContent = '🎵 Preview Music';
+        musicEngine.stop();
+        stopMusicPreviewIfRunning();
         return;
       }
       if (state.prefs.musicStyle === 'off') {
-        showToast('Select a music style above first');
+        showToast('Select a studio music track above first');
         return;
       }
       isPreviewingMusic = true;
-      MEDIA.MusicEngine.start(state.prefs.musicStyle, state.prefs.musicVol);
+      musicEngine.setVolume(state.prefs.musicVol);
+      musicEngine.play(state.prefs.musicStyle);
       btn.textContent = '⏹ Stop Preview';
       musicPreviewTimeout = setTimeout(() => {
         if (isPreviewingMusic && !player.isOpen) {
-          MEDIA.MusicEngine.stop();
-          isPreviewingMusic = false;
-          btn.textContent = '🎵 Preview Music';
+          musicEngine.stop();
+          stopMusicPreviewIfRunning();
         }
-      }, 9000);
+      }, 12000);
     });
 
     // Session Builder Controls
@@ -1996,8 +2189,41 @@
       openHandsFreeSession(currentGeneratedPlan, title);
     });
 
-    // Hands-Free Studio Player Controls
+    // Hands-Free 3D Studio Player Controls
     document.getElementById('btn-close-player').addEventListener('click', closeHandsFreePlayer);
+
+    document.getElementById('btn-player-cam').addEventListener('click', () => {
+      cameraCycleIdx = (cameraCycleIdx + 1) % CAMERA_CYCLE.length;
+      const preset = CAMERA_CYCLE[cameraCycleIdx];
+      if (studioTrainer) studioTrainer.setCameraPreset(preset.id);
+      syncStudioPlayerControlButtons();
+      showToast(`Camera: ${preset.label}`);
+    });
+
+    document.getElementById('btn-player-speed').addEventListener('click', () => {
+      speedCycleIdx = (speedCycleIdx + 1) % SPEED_CYCLE.length;
+      const spd = SPEED_CYCLE[speedCycleIdx];
+      if (studioTrainer) studioTrainer.setSpeed(spd.val);
+      syncStudioPlayerControlButtons();
+      showToast(`3D Speed: ${spd.label}`);
+    });
+
+    document.getElementById('btn-player-focus').addEventListener('click', () => {
+      if (studioTrainer) {
+        studioTrainer.showMuscleHighlight = !studioTrainer.showMuscleHighlight;
+      }
+      syncStudioPlayerControlButtons();
+    });
+
+    document.getElementById('player-coach-badge').addEventListener('click', () => {
+      const item = player.queue[player.queueIndex];
+      if (!item) return;
+      if (state.prefs.voiceProfile === 'off') {
+        showToast('Enable a Neural Coach in the gear icon to hear cues');
+        return;
+      }
+      voiceEngine.speakClip(`form-${item.id}`);
+    });
 
     document.getElementById('btn-toggle-cue-drawer').addEventListener('click', (e) => {
       const drawer = document.getElementById('player-cue-drawer');
@@ -2022,10 +2248,14 @@
     document.getElementById('btn-player-toggle').addEventListener('click', () => {
       player.isRunning = !player.isRunning;
       if (!player.isRunning) {
-        MEDIA.VoiceCoach.stop();
-        MEDIA.MusicEngine.stop();
+        voiceEngine.stop();
+        musicEngine.stop();
+        if (studioTrainer) studioTrainer.setPaused(true);
       } else {
-        MEDIA.MusicEngine.start(state.prefs.musicStyle, state.prefs.musicVol);
+        if (studioTrainer) studioTrainer.setPaused(false);
+        if (state.prefs.musicStyle !== 'off') {
+          musicEngine.play(state.prefs.musicStyle);
+        }
       }
       renderPlayerStageUI();
     });
@@ -2039,12 +2269,14 @@
     });
 
     document.getElementById('btn-player-skip').addEventListener('click', () => {
-      // Advance immediately to next logical stage
       player.remainingSec = 0;
       const wasRunning = player.isRunning;
       player.isRunning = true;
       tickHandsFreeEngine();
-      if (!wasRunning && player.stage !== 'complete') player.isRunning = false;
+      if (!wasRunning && player.stage !== 'complete') {
+        player.isRunning = false;
+        if (studioTrainer) studioTrainer.setPaused(true);
+      }
     });
 
     document.querySelectorAll('#player-feel-selector .feel-btn').forEach((btn) => {
@@ -2128,31 +2360,32 @@
       showToast(`Logged ${quickLogExercise.name}`);
     });
 
-    // Scale Mobility Checkup Modal Controls
-    document.getElementById('btn-start-full-checkup').addEventListener('click', () => {
-      openScaleTestWizard(null);
+    // Objective Visual Mobility Tests View Controls
+    document.getElementById('btn-save-visual-snapshot').addEventListener('click', () => {
+      saveFullVisualCheckupSnapshot();
     });
+
+    document.getElementById('btn-next-visual-test').addEventListener('click', () => {
+      const idx = OBJECTIVE_TEST_IDS.indexOf(activeVisualTestId);
+      activeVisualTestId = OBJECTIVE_TEST_IDS[(idx + 1) % OBJECTIVE_TEST_IDS.length];
+      renderAssessmentsView();
+      const mount = document.getElementById('app-vtest-mount');
+      if (mount) mount.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
     document.getElementById('btn-build-from-test').addEventListener('click', () => {
       focusTightestRegionsInBuilder();
       switchTab('session');
     });
-    document.getElementById('btn-close-test-modal').addEventListener('click', () => {
-      stopWizardHelperTimer();
-      document.getElementById('modal-test-runner').classList.remove('is-open');
-    });
 
     // Backdrop dismiss
-    ['modal-player', 'modal-quicklog', 'modal-test-runner'].forEach((id) => {
+    ['modal-player', 'modal-quicklog'].forEach((id) => {
       const backdrop = document.getElementById(id);
+      if (!backdrop) return;
       backdrop.addEventListener('click', (e) => {
         if (e.target === backdrop) {
           if (id === 'modal-player') closeHandsFreePlayer();
-          else if (id === 'modal-test-runner') {
-            stopWizardHelperTimer();
-            backdrop.classList.remove('is-open');
-          } else {
-            backdrop.classList.remove('is-open');
-          }
+          else backdrop.classList.remove('is-open');
         }
       });
     });

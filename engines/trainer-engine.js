@@ -475,8 +475,36 @@
       return { p, cue: k < 0.55 ? f0.cue : f1.cue };
     }
 
+    _ensureWallProp() {
+      if (!this._testWall) {
+        const wallGroup = new THREE.Group();
+        const panel = new THREE.Mesh(
+          new THREE.BoxGeometry(0.60, 0.94, 0.032),
+          new THREE.MeshStandardMaterial({
+            color: 0xdbeafe,
+            roughness: 0.35,
+            transparent: true,
+            opacity: 0.72
+          })
+        );
+        panel.position.set(0, 0.47, 0);
+        const edge = new THREE.Mesh(
+          new THREE.BoxGeometry(0.62, 0.95, 0.012),
+          new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.5 })
+        );
+        edge.position.set(0, 0.475, -0.016);
+        wallGroup.add(panel, edge);
+        wallGroup.visible = false;
+        this.scene.add(wallGroup);
+        this._testWall = wallGroup;
+      }
+      return this._testWall;
+    }
+
     _applyCurrentExercise(t) {
       this.resetPose();
+      if (this._testWall) this._testWall.visible = false;
+      this.yogaMat.visible = true;
       const breath = Math.sin(t * 1.45) * 1.4;
 
       let cam = [0.95, 0.92, 2.25];
@@ -485,7 +513,17 @@
       let focusBone = 'Neck1';
       let cue = '';
 
-      switch (this.currentExerciseId) {
+      const EXERCISE_ALIASES = {
+        'nk-upper-trap-release': 'seated-neck-stretch',
+        'sp-cat-cow': 'cat-cow-wave',
+        'sp-open-book': 'open-book-rotation',
+        'hp-flexor-tilt': 'hip-flexor-lunge',
+        'hp-90-90': 'hip-90-90-switches',
+        'td-counter-decompression': 'forward-fold-reach'
+      };
+      const exKey = EXERCISE_ALIASES[this.currentExerciseId] || this.currentExerciseId;
+
+      switch (exKey) {
         case 'seated-neck-stretch': {
           // Move 1: Seated Side Neck Stretch
           // Pure 1-DOF anatomical elbow flexion + humerus external rotation (smooth round elbow!)
@@ -802,6 +840,836 @@
           matRotY = deg(-16);
           focusBone = 'Hips';
           cue = s.cue;
+          break;
+        }
+
+        case 'nk-chin-tuck': {
+          // Cervical Chin Tuck & Axial Glide (Cross-legged tall posture)
+          const s = this._sample(t, 4.8, [
+            { at: 0.0, p: { glide: 0 }, cue: 'Sit tall · Gaze level · Shoulders relaxed' },
+            { at: 0.35, p: { glide: 1 }, cue: 'Glide head straight back along horizontal rail' },
+            { at: 0.78, p: { glide: 1 }, cue: 'Hold gentle base-of-skull lengthening' },
+            { at: 1.0, p: { glide: 0 }, cue: 'Release smoothly forward to neutral' }
+          ]);
+          this.applyCrossLeggedSit();
+          this.characterRoot.position.set(0, 0, 0.14);
+          this.characterRoot.rotation.y = deg(26);
+          this.rotateChar('Spine1', breath * 0.4, 0, 0);
+          this.rotateChar('Spine2', breath * 0.5 - s.p.glide * 3, 0, 0);
+          this.swingChar('LeftArm', [1, 0, 0], [0.42, -0.82, 0.38], 10);
+          this.poseForearm('Left', 54, 25);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.42, -0.82, 0.38], -10);
+          this.poseForearm('Right', 54, 25);
+          // Axial retraction: lower neck extends back (-Rx) while upper skull nods slightly down (+Rx) keeping gaze level!
+          this.rotateChar('Neck', -11 * s.p.glide, 0, 0);
+          this.rotateChar('Neck1', -5 * s.p.glide, 0, 0);
+          this.rotateChar('Head', 15 * s.p.glide, 0, 0);
+          this.groundLowestToMat([
+            ['Hips', 0.115],
+            ['LeftFoot', 0.044],
+            ['LeftToeBase', 0.032]
+          ]);
+          cam = [1.45, 0.84, 2.15];
+          target = [0.02, 0.52, 0.06];
+          matRotY = deg(16);
+          focusBone = 'Neck1';
+          cue = s.cue;
+          break;
+        }
+
+        case 'nk-diagonal-rotation': {
+          // Controlled Neck Rotation & Mirror Check
+          const s = this._sample(t, 5.8, [
+            { at: 0.0, p: { yaw: 0 }, cue: 'Sit tall · Shoulders quiet and level' },
+            { at: 0.25, p: { yaw: 64 }, cue: 'Turn chin slowly over left shoulder' },
+            { at: 0.45, p: { yaw: 64 }, cue: 'Take one calm nasal breath at end range' },
+            { at: 0.72, p: { yaw: -64 }, cue: 'Sweep smoothly over right shoulder' },
+            { at: 0.90, p: { yaw: -64 }, cue: 'Keep chest facing straight ahead' },
+            { at: 1.0, p: { yaw: 0 }, cue: 'Return smoothly to center' }
+          ]);
+          this.applyCrossLeggedSit();
+          this.characterRoot.position.set(0, 0, 0.14);
+          this.rotateChar('Spine1', breath * 0.4, 0, 0);
+          this.swingChar('LeftArm', [1, 0, 0], [0.40, -0.82, 0.40], 10);
+          this.poseForearm('Left', 58, 25);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.40, -0.82, 0.40], -10);
+          this.poseForearm('Right', 58, 25);
+          this.rotateChar('Neck', 0, s.p.yaw * 0.36, 0);
+          this.rotateChar('Neck1', 0, s.p.yaw * 0.34, 0);
+          this.rotateChar('Head', 2, s.p.yaw * 0.30, 0);
+          this.groundLowestToMat([
+            ['Hips', 0.115],
+            ['LeftFoot', 0.044],
+            ['LeftToeBase', 0.032]
+          ]);
+          cam = [0.42, 0.84, 2.55];
+          target = [0, 0.50, 0.06];
+          matRotY = deg(-18);
+          focusBone = 'Neck1';
+          cue = s.cue;
+          break;
+        }
+
+        case 'sh-wall-slides': {
+          // Scapular Wall Angels (Goalpost 90° -> Overhead Y)
+          const s = this._sample(t, 5.2, [
+            { at: 0.0, p: { u: 0 }, cue: 'Elbows at 90° goalpost · Ribs tucked down' },
+            { at: 0.45, p: { u: 1 }, cue: 'Slide arms tall into a wide Y · Shoulders down' },
+            { at: 0.72, p: { u: 1 }, cue: 'Pause at peak pain-free overhead height' },
+            { at: 1.0, p: { u: 0 }, cue: 'Lower elbows smoothly with scapular control' }
+          ]);
+          const u = s.p.u;
+          this.rotateChar('Spine1', breath * 0.4, 0, 0);
+          this.rotateChar('LeftUpLeg', -6, 4, 3);
+          this.rotateChar('LeftLeg', 10, 0, 0);
+          this.rotateChar('LeftFoot', -4, 0, 0);
+          this.rotateChar('RightUpLeg', -6, -4, -3);
+          this.rotateChar('RightLeg', 10, 0, 0);
+          this.rotateChar('RightFoot', -4, 0, 0);
+
+          this.swingChar('LeftArm', [1, 0, 0], [lerp(0.96, 0.50, u), lerp(0.06, 0.86, u), 0.06], -86);
+          this.poseForearm('Left', lerp(88, 22, u), 0);
+          this.setFingerCurl('Left', 6);
+
+          this.swingChar('RightArm', [-1, 0, 0], [lerp(-0.96, -0.50, u), lerp(0.06, 0.86, u), 0.06], 86);
+          this.poseForearm('Right', lerp(88, 22, u), 0);
+          this.setFingerCurl('Right', 6);
+
+          this.groundLowestToMat([
+            ['LeftFoot', 0.076],
+            ['RightFoot', 0.076],
+            ['LeftToeBase', 0.036],
+            ['RightToeBase', 0.036]
+          ]);
+          cam = [0.68, 1.18, 2.86];
+          target = [0, 1.04, 0];
+          matRotY = deg(-14);
+          focusBone = 'RightShoulder';
+          cue = s.cue;
+          break;
+        }
+
+        case 'sh-cars': {
+          // Standing Shoulder CARs (360° slow controlled joint circle)
+          const u = ((t % 6.0) / 6.0 + 1) % 1;
+          const ang = u * Math.PI * 2;
+          // Circle in sagittal plane: start down (0,-1,0) -> forward (0,0,1) -> overhead (0,1,0) -> back (0,0,-1) -> down
+          const dirY = -Math.cos(ang);
+          const dirZ = Math.sin(ang);
+          const dirX = -0.18 - 0.12 * Math.max(0, -dirZ);
+          const twist = u < 0.5 ? lerp(0, -55, u * 2) : lerp(-55, 70, (u - 0.5) * 2);
+          cue =
+            u < 0.25
+              ? 'Raise straight arm forward · Brace core still'
+              : u < 0.55
+              ? 'Reach overhead · Rotate palm outward at top'
+              : u < 0.85
+              ? 'Sweep slowly behind hip like moving through water'
+              : 'Return cleanly to side · Zero torso twist';
+
+          this.rotateChar('Spine1', breath * 0.35, 0, 0);
+          this.swingChar('LeftArm', [1, 0, 0], [0.22, -0.97, 0.04], 0);
+          this.poseForearm('Left', 8, 0);
+
+          this.swingChar('RightArm', [-1, 0, 0], [dirX, dirY, dirZ], twist);
+          this.poseForearm('Right', 4, 0);
+          this.setFingerCurl('Right', 8);
+
+          this.groundLowestToMat([
+            ['LeftFoot', 0.076],
+            ['RightFoot', 0.076],
+            ['LeftToeBase', 0.036],
+            ['RightToeBase', 0.036]
+          ]);
+          cam = [-1.62, 1.16, 2.38];
+          target = [0, 1.02, 0];
+          matRotY = deg(18);
+          focusBone = 'RightArm';
+          break;
+        }
+
+        case 'sh-sternum-opener': {
+          // Doorway & Sternum Pectoral Opener
+          const s = this._sample(t, 5.2, [
+            { at: 0.0, p: { open: 0.15 }, cue: 'Split stance · Forearms up at 85°' },
+            { at: 0.42, p: { open: 1.0 }, cue: 'Lift breastbone forward · Draw shoulder blades down' },
+            { at: 0.78, p: { open: 1.0 }, cue: 'Exhale slowly · Feel front chest expand' },
+            { at: 1.0, p: { open: 0.15 }, cue: 'Ease smoothly back to center' }
+          ]);
+          const op = s.p.open;
+          this.rotateChar('Hips', 4 * op, 0, 0);
+          this.rotateChar('Spine1', -6 * op + breath * 0.4, 0, 0);
+          this.rotateChar('Spine2', -8 * op + breath * 0.4, 0, 0);
+          this.rotateChar('Head', 4 * op, 0, 0);
+
+          // Split stance flat feet
+          this.rotateChar('RightUpLeg', -16 - 6 * op, 0, -2);
+          this.rotateChar('RightLeg', 18 + 8 * op, 0, 0);
+          this.rotateChar('RightFoot', -2 - 2 * op, 0, 0);
+          this.rotateChar('LeftUpLeg', 14 + 4 * op, 0, 2);
+          this.rotateChar('LeftLeg', 6, 0, 0);
+          this.rotateChar('LeftFoot', -20 - 4 * op, 0, 0);
+
+          this.swingChar('LeftArm', [1, 0, 0], [0.88, -0.06, lerp(0.18, -0.44, op)], -84);
+          this.poseForearm('Left', 86, 0);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.88, -0.06, lerp(0.18, -0.44, op)], 84);
+          this.poseForearm('Right', 86, 0);
+
+          this.groundLowestToMat([
+            ['LeftFoot', 0.076],
+            ['RightFoot', 0.076],
+            ['LeftToeBase', 0.036],
+            ['RightToeBase', 0.036]
+          ]);
+          cam = [1.45, 1.16, 2.48];
+          target = [0, 0.96, 0.02];
+          matRotY = deg(-14);
+          focusBone = 'Spine2';
+          cue = s.cue;
+          break;
+        }
+
+        case 'sh-posterior-capsule': {
+          // Cross-Body Posterior Capsule Release
+          const s = this._sample(t, 5.4, [
+            { at: 0.0, p: { pull: 0.15 }, cue: 'Pin working shoulder blade back and down' },
+            { at: 0.36, p: { pull: 1.0 }, cue: 'Draw straight arm smoothly across chest' },
+            { at: 0.78, p: { pull: 1.0 }, cue: 'Hold steady · Feel stretch along back of shoulder' },
+            { at: 1.0, p: { pull: 0.15 }, cue: 'Release smoothly and relax shoulders' }
+          ]);
+          const p = s.p.pull;
+          this.rotateChar('Spine1', breath * 0.4, 0, 0);
+          // Right arm draws across front of chest toward +X
+          this.swingChar('RightArm', [-1, 0, 0], [lerp(-0.22, 0.68, p), lerp(-0.55, -0.10, p), lerp(0.72, 0.72, p)], 18 * p);
+          this.poseForearm('Right', 10, 0);
+          this.setFingerCurl('Right', 8);
+
+          // Left arm rises smoothly in front to cradle above right elbow
+          this.swingChar('LeftArm', [1, 0, 0], [lerp(0.28, 0.10, p), lerp(-0.84, -0.48, p), lerp(0.42, 0.86, p)], -48 * p);
+          this.poseForearm('Left', lerp(36, 98, p), 10);
+          this.setFingerCurl('Left', 14);
+
+          this.groundLowestToMat([
+            ['LeftFoot', 0.076],
+            ['RightFoot', 0.076],
+            ['LeftToeBase', 0.036],
+            ['RightToeBase', 0.036]
+          ]);
+          cam = [0.64, 1.18, 2.75];
+          target = [0, 1.02, 0];
+          matRotY = deg(-16);
+          focusBone = 'RightArm';
+          cue = s.cue;
+          break;
+        }
+
+        case 'sp-seated-rotation': {
+          // Seated Thoracic Rotation & Reach (Cross-legged tall sit, arms folded across chest)
+          const s = this._sample(t, 5.8, [
+            { at: 0.0, p: { yaw: 0 }, cue: 'Sit tall · Hips anchored · Arms across chest' },
+            { at: 0.25, p: { yaw: 48 }, cue: 'Rotate ribcage smoothly left · Grow tall' },
+            { at: 0.45, p: { yaw: 48 }, cue: 'Exhale · Gain 2° effortless rotation' },
+            { at: 0.72, p: { yaw: -48 }, cue: 'Rotate smoothly to the right · Pelvis quiet' },
+            { at: 0.90, p: { yaw: -48 }, cue: 'Breathe deeply into open ribs' },
+            { at: 1.0, p: { yaw: 0 }, cue: 'Return cleanly to center' }
+          ]);
+          const yw = s.p.yaw;
+          this.applyCrossLeggedSit();
+          this.characterRoot.position.set(0, 0, 0.14);
+          this.rotateChar('Spine', 0, yw * 0.22, 0);
+          this.rotateChar('Spine1', breath * 0.4, yw * 0.38, 0);
+          this.rotateChar('Spine2', breath * 0.4, yw * 0.40, 0);
+          this.rotateChar('Neck', 0, yw * 0.20, 0);
+          this.rotateChar('Head', 0, yw * 0.20, 0);
+
+          // Forearms folded cleanly IN FRONT of the sternum (zero torso intersection!)
+          this.swingChar('LeftArm', [1, 0, 0], [0.34, -0.46, 0.82], -12);
+          this.poseForearm('Left', 98, 18);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.34, -0.46, 0.82], 12);
+          this.poseForearm('Right', 98, 18);
+
+          this.groundLowestToMat([
+            ['Hips', 0.115],
+            ['LeftFoot', 0.044],
+            ['LeftToeBase', 0.032]
+          ]);
+          cam = [0.68, 0.92, 2.58];
+          target = [0, 0.48, 0.06];
+          matRotY = deg(-22);
+          focusBone = 'Spine1';
+          cue = s.cue;
+          break;
+        }
+
+        case 'sp-lateral-arc': {
+          // Lateral Ribcage & QL Side Arc (Standing tall, arcing up-and-over)
+          const s = this._sample(t, 5.8, [
+            { at: 0.0, p: { arc: 0 }, cue: 'Stand tall · Feet hip-width · Chest facing forward' },
+            { at: 0.28, p: { arc: 1 }, cue: 'Reach right arm overhead · Arc up and over' },
+            { at: 0.68, p: { arc: 1 }, cue: 'Breathe into open side ribs like an accordion' },
+            { at: 1.0, p: { arc: 0 }, cue: 'Rise tall smoothly back to center' }
+          ]);
+          const a = s.p.arc;
+          this.rotateChar('Spine', 0, 0, 7 * a);
+          this.rotateChar('Spine1', breath * 0.4, 0, 12 * a);
+          this.rotateChar('Spine2', breath * 0.4, 0, 13 * a);
+          this.rotateChar('Neck', 0, 0, 6 * a);
+
+          // Left supporting hand rests on outer thigh
+          this.swingChar('LeftArm', [1, 0, 0], [0.20, -0.97, 0.04], 0);
+          this.poseForearm('Left', 10, 0);
+
+          // Right arm arcs tall overhead and over to left (+X)
+          this.swingChar('RightArm', [-1, 0, 0], [lerp(-0.22, 0.24, a), lerp(-0.96, 0.96, a), 0.08], 35 * a);
+          this.poseForearm('Right', lerp(8, 22, a), 0);
+          this.setFingerCurl('Right', 6);
+
+          this.groundLowestToMat([
+            ['LeftFoot', 0.076],
+            ['RightFoot', 0.076],
+            ['LeftToeBase', 0.036],
+            ['RightToeBase', 0.036]
+          ]);
+          cam = [0.42, 1.15, 2.98];
+          target = [0, 0.98, 0];
+          matRotY = deg(-14);
+          focusBone = 'Spine1';
+          cue = s.cue;
+          break;
+        }
+
+        case 'hp-figure-four': {
+          // Supine Figure-4 Glute & Piriformis Stretch (Flat on back on cyan mat)
+          const s = this._sample(t, 5.4, [
+            { at: 0.0, p: { draw: 0.15 }, cue: 'Lie on back · Cross right ankle above left knee' },
+            { at: 0.40, p: { draw: 1.0 }, cue: 'Draw supporting thigh gently toward chest' },
+            { at: 0.78, p: { draw: 1.0 }, cue: 'Exhale · Feel deep outer hip & glute release' },
+            { at: 1.0, p: { draw: 0.15 }, cue: 'Lower foot smoothly back to mat' }
+          ]);
+          const d = s.p.draw;
+          this.bones.Hips.position.set(0, 0.14, 0.16);
+          this.rotateChar('Hips', -90, 0, 0);
+          this.rotateChar('Head', 8, 0, 0);
+
+          // Supporting Left Leg bends toward chest
+          this.rotateChar('LeftUpLeg', lerp(-72, -104, d), 0, 4);
+          this.rotateChar('LeftLeg', lerp(84, 92, d), 0, 0);
+          this.rotateChar('LeftFoot', 10, 0, 0);
+
+          // Crossed Right Leg externally rotated so right ankle rests cleanly over left lower thigh (no overlap!)
+          this.swingChar('RightUpLeg', [0, -1, 0], [-0.46, lerp(0.05, 0.36, d), lerp(0.88, 0.93, d)], 68);
+          this.rotateChar('RightLeg', 96, 0, 0);
+          this.rotateChar('RightFoot', -8, 0, 0);
+
+          // Hands reach smoothly down-and-up (-Y char = toward legs, +Z char = up toward lifted left thigh)
+          this.swingChar('LeftArm', [1, 0, 0], [0.18, -0.82, lerp(0.46, 0.56, d)], 18);
+          this.poseForearm('Left', 28, 0);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.08, -0.82, lerp(0.46, 0.56, d)], -18);
+          this.poseForearm('Right', 32, 0);
+
+          this.groundLowestToMat([
+            ['Hips', 0.112],
+            ['Spine2', 0.112],
+            ['Head', 0.105]
+          ]);
+          cam = [1.85, 1.05, 1.85];
+          target = [0, 0.24, 0.08];
+          matRotY = 0;
+          focusBone = 'RightUpLeg';
+          cue = s.cue;
+          break;
+        }
+
+        case 'hp-standing-cars': {
+          // Wall-Supported Standing Hip CARs
+          const s = this._sample(t, 6.0, [
+            { at: 0.0, p: { lift: 0.0, out: 0.0, back: 0.0 }, cue: 'Root standing foot · Lift right knee to hip height' },
+            { at: 0.25, p: { lift: 1.0, out: 0.0, back: 0.0 }, cue: 'Knee up to 90° · Keep spine tall' },
+            { at: 0.50, p: { lift: 0.85, out: 1.0, back: 0.0 }, cue: 'Open knee wide to side · Pelvis stays forward' },
+            { at: 0.78, p: { lift: 0.0, out: 0.35, back: 1.0 }, cue: 'Sweep thigh cleanly behind hip · Zero back arch' },
+            { at: 1.0, p: { lift: 0.0, out: 0.0, back: 0.0 }, cue: 'Return knee-to-knee with smooth control' }
+          ]);
+          const { lift, out, back } = s.p;
+          this.rotateChar('Spine1', breath * 0.35, 0, 0);
+          // Standing left leg rooted straight
+          this.rotateChar('LeftUpLeg', -2, 0, 2);
+          this.rotateChar('LeftLeg', 4, 0, 0);
+          this.rotateChar('LeftFoot', -2, 0, 0);
+
+          // Working right leg circles smoothly
+          const rx = -84 * lift + 24 * back;
+          const rz = -48 * out;
+          const ry = -22 * out + 18 * back;
+          this.rotateCharSeq('RightUpLeg', [
+            ['z', rz],
+            ['x', rx],
+            ['y', ry]
+          ]);
+          this.rotateChar('RightLeg', Math.max(8, 86 * lift + 64 * back), 0, 0);
+          this.rotateChar('RightFoot', 10, 0, 0);
+
+          // Balance arms slightly out
+          this.swingChar('LeftArm', [1, 0, 0], [0.62, -0.78, 0.08], 0);
+          this.poseForearm('Left', 12, 0);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.42, -0.90, 0.10], 0);
+          this.poseForearm('Right', 18, 0);
+
+          this.groundLowestToMat([
+            ['LeftFoot', 0.076],
+            ['LeftToeBase', 0.036]
+          ]);
+          cam = [-1.45, 1.08, 2.55];
+          target = [0, 0.90, 0];
+          matRotY = deg(16);
+          focusBone = 'RightUpLeg';
+          cue = s.cue;
+          break;
+        }
+
+        case 'kn-terminal-ext': {
+          // Seated Terminal Knee Extension & VMO Hold (Sit-bones, propped hands, and resting foot all cleanly on top of mat!)
+          const s = this._sample(t, 4.8, [
+            { at: 0.0, p: { ext: 0 }, cue: 'Sit tall · Support lightly behind hips' },
+            { at: 0.35, p: { ext: 1 }, cue: 'Straighten knee fully · Pull toes toward shin' },
+            { at: 0.76, p: { ext: 1 }, cue: 'Hold 4s · Squeeze inner quad above kneecap' },
+            { at: 1.0, p: { ext: 0 }, cue: 'Lower slowly with smooth quad control' }
+          ]);
+          const e = s.p.ext;
+          this.bones.Hips.position.set(0, 0.135, -0.18);
+          this.rotateChar('Hips', -14, 0, 0);
+          this.rotateChar('Spine1', 12 + breath * 0.4, 0, 0);
+
+          // Hands propped behind hips resting cleanly on mat alongside sit-bones
+          this.swingChar('LeftArm', [1, 0, 0], [0.36, -0.84, -0.40], 14);
+          this.poseForearm('Left', 10, 0);
+          this.poseWrist('Left', 0, 68, 0);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.36, -0.84, -0.40], -14);
+          this.poseForearm('Right', 10, 0);
+          this.poseWrist('Right', 0, 68, 0);
+
+          // Left resting leg tucked with sneaker sole flat on mat (same y as Hips!)
+          this.rotateChar('LeftUpLeg', -124, 5, 5);
+          this.rotateChar('LeftLeg', 124, 0, 0);
+          this.rotateChar('LeftFoot', 14, 0, 0);
+
+          // Right working leg extends straight forward slightly elevated above mat with toes pulled back (dorsiflexed!)
+          this.rotateChar('RightUpLeg', lerp(-124, -84, e), -4, -4);
+          this.rotateChar('RightLeg', lerp(124, 4, e), 0, 0);
+          this.rotateChar('RightFoot', lerp(14, -18, e), 0, 0);
+
+          this.groundLowestToMat([
+            ['Hips', 0.115],
+            ['LeftFoot', 0.072],
+            ['LeftToeBase', 0.036],
+            ['RightFoot', 0.072],
+            ['LeftHand', 0.024],
+            ['RightHand', 0.024]
+          ]);
+          cam = [1.85, 0.88, 1.92];
+          target = [0, 0.36, 0.08];
+          matRotY = 0;
+          focusBone = 'RightLeg';
+          cue = s.cue;
+          break;
+        }
+
+        case 'kn-hamstring-glide': {
+          // Active Supine Hamstring & Sciatic Glide
+          const s = this._sample(t, 5.0, [
+            { at: 0.0, p: { ext: 0 }, cue: 'Lie on back · Hold behind vertical thigh at 90°' },
+            { at: 0.40, p: { ext: 1 }, cue: 'Extend heel smoothly toward ceiling' },
+            { at: 0.72, p: { ext: 1 }, cue: 'Pause 2s · Feel clean posterior thigh stretch' },
+            { at: 1.0, p: { ext: 0 }, cue: 'Bend knee smoothly back down' }
+          ]);
+          const e = s.p.ext;
+          this.bones.Hips.position.set(0, 0.14, 0.14);
+          this.rotateChar('Hips', -90, 0, 0);
+          this.rotateChar('Head', 8, 0, 0);
+
+          // Left resting leg bent with foot flat on mat
+          this.rotateChar('LeftUpLeg', -42, 0, 3);
+          this.rotateChar('LeftLeg', 88, 0, 0);
+          this.rotateChar('LeftFoot', 44, 0, 0);
+
+          // Right working thigh vertical at 90°, shin extending straight toward ceiling!
+          this.rotateChar('RightUpLeg', -88, 0, -2);
+          this.rotateChar('RightLeg', lerp(86, 8, e), 0, 0);
+          this.rotateChar('RightFoot', lerp(10, -14, e), 0, 0);
+
+          // Both hands reach down-and-up (-Y char = toward hips, +Z char = up toward vertical right thigh)
+          this.swingChar('LeftArm', [1, 0, 0], [-0.14, -0.84, 0.52], 14);
+          this.poseForearm('Left', 24, 0);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.08, -0.84, 0.53], -14);
+          this.poseForearm('Right', 24, 0);
+
+          this.groundLowestToMat([
+            ['Hips', 0.112],
+            ['Spine2', 0.112],
+            ['Head', 0.105]
+          ]);
+          cam = [2.05, 0.98, 1.75];
+          target = [0, 0.36, 0.04];
+          matRotY = 0;
+          focusBone = 'RightLeg';
+          cue = s.cue;
+          break;
+        }
+
+        case 'kn-supported-squat': {
+          // Countertop-Supported Deep Squat Pry (Exact CoM-balanced flat-heel squat!)
+          const s = this._sample(t, 6.0, [
+            { at: 0.0, p: { hipP: 14, spP: 4, knee: 28, arm: 32 }, cue: 'Feet shoulder-width · Heels flat on mat' },
+            { at: 0.36, p: { hipP: 36, spP: 8, knee: 126, arm: 86 }, cue: 'Lower smoothly to comfortable heels-flat depth' },
+            { at: 0.72, p: { hipP: 34, spP: 9, knee: 132, arm: 86 }, cue: 'Pause & open hips · Heels stay glued down' },
+            { at: 1.0, p: { hipP: 14, spP: 4, knee: 28, arm: 32 }, cue: 'Drive smoothly back upright' }
+          ]);
+          this.solveBalancedSquat(s.p.hipP, s.p.spP, s.p.knee, s.p.arm);
+          cam = [2.25, 1.02, 1.72];
+          target = [0, 0.62, 0.0];
+          matRotY = 0;
+          focusBone = 'LeftLeg';
+          cue = s.cue;
+          break;
+        }
+
+        case 'ak-knee-wall': {
+          // Knee-to-Wall Ankle Dorsiflexion Mobilization (exact flat-heel kneeling solver + wall prop!)
+          const wall = this._ensureWallProp();
+          wall.visible = true;
+          const s = this._sample(t, 4.8, [
+            { at: 0.0, p: { sl: 4 }, cue: 'Half-kneeling facing wall · Front heel glued flat' },
+            { at: 0.42, p: { sl: 25 }, cue: 'Glide front knee forward over middle toes to wall' },
+            { at: 0.72, p: { sl: 25 }, cue: 'Pause 2s · Feel deep soleus & Achilles stretch' },
+            { at: 1.0, p: { sl: 4 }, cue: 'Ease knee smoothly back · Heel never lifts' }
+          ]);
+          const sl = s.p.sl;
+          const hipP = 6;
+          let hLo = -118;
+          let hHi = -60;
+          const pL = new THREE.Vector3();
+          const pRF = new THREE.Vector3();
+          const pRT = new THREE.Vector3();
+          const applyPose = (fh) => {
+            this.resetPose();
+            this.rotateChar('Hips', hipP, 0, 0);
+            this.rotateChar('Spine1', 4, 0, 0);
+            this.rotateChar('LeftUpLeg', 12 - hipP, 0, 2);
+            this.rotateChar('LeftLeg', 82, 0, 0);
+            this.rotateChar('LeftFoot', 64, 0, 0);
+            this.rotateChar('RightUpLeg', fh, 0, -2);
+            this.rotateChar('RightLeg', sl - hipP - fh, 0, 0);
+            this.rotateChar('RightFoot', -sl, 0, 0);
+            this.swingChar('LeftArm', [1, 0, 0], [0.52, -0.80, 0.28], 10);
+            this.poseForearm('Left', 46, 15);
+            this.swingChar('RightArm', [-1, 0, 0], [-0.52, -0.80, 0.28], -10);
+            this.poseForearm('Right', 46, 15);
+          };
+          for (let k = 0; k < 12; k++) {
+            const fh = 0.5 * (hLo + hHi);
+            applyPose(fh);
+            this.characterRoot.updateMatrixWorld(true);
+            this.bones.LeftLeg.getWorldPosition(pL);
+            this.bones.RightFoot.getWorldPosition(pRF);
+            this.bones.RightToeBase.getWorldPosition(pRT);
+            if (Math.min(pRF.y - 0.076, pRT.y - 0.036) > pL.y - 0.052) hLo = fh;
+            else hHi = fh;
+          }
+          applyPose(0.5 * (hLo + hHi));
+          this.characterRoot.updateMatrixWorld(true);
+          this.characterRoot.position.y += MAT_TOP_Y - (this.getBoneWorldPos('LeftLeg', pL).y - 0.052);
+          const curToeZ = this.getBoneWorldPos('RightToeBase', pRT).z;
+          this.characterRoot.position.z += 0.30 - curToeZ;
+          this.characterRoot.updateMatrixWorld(true);
+          wall.position.set(0, MAT_TOP_Y, 0.525);
+
+          cam = [2.32, 0.92, 1.38];
+          target = [0, 0.48, 0.06];
+          matRotY = 0;
+          focusBone = 'RightFoot';
+          cue = s.cue;
+          break;
+        }
+
+        case 'ak-circles-toe-yoga': {
+          // Ankle Circles, Calf Pumps & Toe Yoga (Sit-bones, propped hands, and resting foot all cleanly on top of mat!)
+          const u = ((t % 4.4) / 4.4 + 1) % 1;
+          const a = u * Math.PI * 2;
+          this.bones.Hips.position.set(0, 0.135, -0.18);
+          this.rotateChar('Hips', -14, 0, 0);
+          this.rotateChar('Spine1', 12 + breath * 0.4, 0, 0);
+          this.swingChar('LeftArm', [1, 0, 0], [0.36, -0.84, -0.40], 14);
+          this.poseForearm('Left', 10, 0);
+          this.poseWrist('Left', 0, 68, 0);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.36, -0.84, -0.40], -14);
+          this.poseForearm('Right', 10, 0);
+          this.poseWrist('Right', 0, 68, 0);
+
+          this.rotateChar('LeftUpLeg', -124, 5, 5);
+          this.rotateChar('LeftLeg', 124, 0, 0);
+          this.rotateChar('LeftFoot', 14, 0, 0);
+
+          this.rotateChar('RightUpLeg', -86, -4, -4);
+          this.rotateChar('RightLeg', 12, 0, 0);
+          this.rotateChar('RightFoot', 12 + 28 * Math.sin(a), 20 * Math.cos(a), 14 * Math.cos(a));
+
+          this.groundLowestToMat([
+            ['Hips', 0.115],
+            ['LeftFoot', 0.072],
+            ['LeftToeBase', 0.036],
+            ['RightFoot', 0.072],
+            ['LeftHand', 0.024],
+            ['RightHand', 0.024]
+          ]);
+          cam = [1.85, 0.86, 1.92];
+          target = [0, 0.34, 0.12];
+          matRotY = 0;
+          focusBone = 'RightFoot';
+          cue = 'Draw large, slow 360° circles with your big toe';
+          break;
+        }
+
+        case 'ak-clock-reach': {
+          // Single-Leg Balance & 3-Point Clock Tap (12 -> 3 -> 6 o'clock)
+          const s = this._sample(t, 6.2, [
+            { at: 0.0, p: { fx: 0, fz: 0, fy: 0 }, cue: 'Root standing tripod foot · Soft knee' },
+            { at: 0.22, p: { fx: -0.05, fz: 0.36, fy: 0 }, cue: 'Light tap to 12 o’clock (forward)' },
+            { at: 0.42, p: { fx: 0, fz: 0, fy: 0.1 }, cue: 'Return smoothly to tall balance' },
+            { at: 0.62, p: { fx: -0.38, fz: 0.04, fy: 0 }, cue: 'Light tap to 3 o’clock (out to side)' },
+            { at: 0.84, p: { fx: -0.04, fz: -0.34, fy: 0 }, cue: 'Light tap to 6 o’clock (behind)' },
+            { at: 1.0, p: { fx: 0, fz: 0, fy: 0 }, cue: 'Steady gaze ahead · Control standing ankle' }
+          ]);
+          const { fx, fz } = s.p;
+          this.rotateChar('Spine1', breath * 0.35 + 4, 0, 0);
+          this.rotateChar('LeftUpLeg', -10, 0, 2);
+          this.rotateChar('LeftLeg', 18, 0, 0);
+          this.rotateChar('LeftFoot', -8, 0, 0);
+
+          this.swingChar('RightUpLeg', [0, -1, 0], [fx, -0.92, fz], 0);
+          this.rotateChar('RightLeg', 14, 0, 0);
+          this.rotateChar('RightFoot', 16, 0, 0);
+
+          this.swingChar('LeftArm', [1, 0, 0], [0.56, -0.82, 0.08], 0);
+          this.poseForearm('Left', 14, 0);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.56, -0.82, 0.08], 0);
+          this.poseForearm('Right', 14, 0);
+
+          this.groundLowestToMat([
+            ['LeftFoot', 0.076],
+            ['LeftToeBase', 0.036]
+          ]);
+          cam = [-1.25, 1.06, 2.65];
+          target = [0, 0.88, 0];
+          matRotY = deg(16);
+          focusBone = 'LeftFoot';
+          cue = s.cue;
+          break;
+        }
+
+        case 'wu-neck-scapula': {
+          // Warm-Up: Gentle Neck Glides & Shoulder Blade Circles
+          const u = ((t % 4.0) / 4.0 + 1) % 1;
+          const a = u * Math.PI * 2;
+          this.rotateChar('Spine1', breath * 0.5, 0, 0);
+          this.rotateChar('LeftShoulder', 6 * Math.cos(a), 6 * Math.sin(a), -10 * Math.sin(a));
+          this.rotateChar('RightShoulder', 6 * Math.cos(a), -6 * Math.sin(a), 10 * Math.sin(a));
+          this.swingChar('LeftArm', [1, 0, 0], [0.24, -0.97, 0.05 * Math.cos(a)], 0);
+          this.poseForearm('Left', 10, 0);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.24, -0.97, 0.05 * Math.cos(a)], 0);
+          this.poseForearm('Right', 10, 0);
+          this.rotateChar('Neck', 6 * Math.sin(a * 0.5), 14 * Math.cos(a * 0.5), 0);
+          this.rotateChar('Head', 4 * Math.sin(a * 0.5), 14 * Math.cos(a * 0.5), 0);
+          this.groundLowestToMat([
+            ['LeftFoot', 0.076],
+            ['RightFoot', 0.076],
+            ['LeftToeBase', 0.036],
+            ['RightToeBase', 0.036]
+          ]);
+          cam = [0.64, 1.24, 2.75];
+          target = [0, 1.06, 0];
+          matRotY = deg(-14);
+          focusBone = 'RightShoulder';
+          cue = 'Roll shoulders smoothly up, back & down with breath';
+          break;
+        }
+
+        case 'wu-thoracic-wave': {
+          // Warm-Up: Ribcage Breath Expansion & Gentle Torso Sway
+          const sw = Math.sin(t * 1.85);
+          this.rotateChar('Hips', 0, sw * 14, 0);
+          this.rotateChar('Spine', 0, sw * 12, 0);
+          this.rotateChar('Spine1', breath * 0.4, sw * 16, 0);
+          this.rotateChar('Spine2', breath * 0.4, sw * 16, 0);
+          this.rotateChar('Head', 0, -sw * 18, 0);
+          this.rotateChar('LeftUpLeg', -6, 6, 8);
+          this.rotateChar('LeftLeg', 10, 0, 0);
+          this.rotateChar('LeftFoot', -4, 0, 0);
+          this.rotateChar('RightUpLeg', -6, -6, -8);
+          this.rotateChar('RightLeg', 10, 0, 0);
+          this.rotateChar('RightFoot', -4, 0, 0);
+          this.swingChar('LeftArm', [1, 0, 0], [0.36 - 0.16 * sw, -0.84, 0.40 * sw], 0);
+          this.poseForearm('Left', 28 + 20 * Math.max(0, sw), 0);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.36 - 0.16 * sw, -0.84, -0.40 * sw], 0);
+          this.poseForearm('Right', 28 + 20 * Math.max(0, -sw), 0);
+          this.groundLowestToMat([
+            ['LeftFoot', 0.076],
+            ['RightFoot', 0.076],
+            ['LeftToeBase', 0.036],
+            ['RightToeBase', 0.036]
+          ]);
+          cam = [0.75, 1.16, 2.86];
+          target = [0, 0.96, 0];
+          matRotY = deg(-14);
+          focusBone = 'Spine1';
+          cue = 'Let arms swing loosely side to side · Soft knees';
+          break;
+        }
+
+        case 'wu-hip-march': {
+          // Warm-Up: Dynamic Weight-Shift Rock & Hip March
+          const ph = Math.sin(t * 2.2);
+          const lLift = Math.max(0, ph);
+          const rLift = Math.max(0, -ph);
+          this.rotateChar('Spine1', breath * 0.35, -ph * 6, 0);
+          this.rotateChar('LeftUpLeg', -76 * lLift - 2, 0, 3);
+          this.rotateChar('LeftLeg', 84 * lLift + 4, 0, 0);
+          this.rotateChar('LeftFoot', -4 * (1 - lLift), 0, 0);
+          this.rotateChar('RightUpLeg', -76 * rLift - 2, 0, -3);
+          this.rotateChar('RightLeg', 84 * rLift + 4, 0, 0);
+          this.rotateChar('RightFoot', -4 * (1 - rLift), 0, 0);
+          this.swingChar('LeftArm', [1, 0, 0], [0.24, -0.86, -0.44 * ph], 0);
+          this.poseForearm('Left', 32 + 24 * rLift, 0);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.24, -0.86, 0.44 * ph], 0);
+          this.poseForearm('Right', 32 + 24 * lLift, 0);
+          this.groundLowestToMat([
+            ['LeftFoot', 0.076],
+            ['RightFoot', 0.076],
+            ['LeftToeBase', 0.036],
+            ['RightToeBase', 0.036]
+          ]);
+          cam = [1.45, 1.12, 2.52];
+          target = [0, 0.92, 0];
+          matRotY = deg(-12);
+          focusBone = 'Hips';
+          cue = 'March knees smoothly toward hip height · Tall spine';
+          break;
+        }
+
+        case 'wu-ankle-calf-pump': {
+          // Warm-Up: Heel-to-Toe Rockers & Calf Circulation Pump
+          const s = this._sample(t, 4.0, [
+            { at: 0.0, p: { heelUp: 0, toeUp: 0 }, cue: 'Stand balanced · Feet hip-width apart' },
+            { at: 0.35, p: { heelUp: 1, toeUp: 0 }, cue: 'Roll smoothly onto balls of feet · Pause 1s' },
+            { at: 0.72, p: { heelUp: 0, toeUp: 1 }, cue: 'Lower heels & rock back lifting toes lightly' },
+            { at: 1.0, p: { heelUp: 0, toeUp: 0 }, cue: 'Rhythmic calf pump wakes up ankle joints' }
+          ]);
+          const ankleRx = 26 * s.p.heelUp - 12 * s.p.toeUp;
+          this.rotateChar('Spine1', breath * 0.35, 0, 0);
+          this.rotateChar('LeftFoot', ankleRx, 0, 0);
+          this.rotateChar('RightFoot', ankleRx, 0, 0);
+          this.swingChar('LeftArm', [1, 0, 0], [0.26, -0.96, 0.08], 0);
+          this.poseForearm('Left', 12, 0);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.26, -0.96, 0.08], 0);
+          this.poseForearm('Right', 12, 0);
+          this.groundLowestToMat([
+            ['LeftToeBase', 0.036],
+            ['RightToeBase', 0.036],
+            ['LeftFoot', 0.076],
+            ['RightFoot', 0.076]
+          ]);
+          cam = [1.85, 0.94, 2.25];
+          target = [0, 0.82, 0];
+          matRotY = 0;
+          focusBone = 'LeftFoot';
+          cue = s.cue;
+          break;
+        }
+
+        case 'td-neck-shoulder-melt': {
+          // Tear-Down: Long-Exhale Shoulder Drop & Neck Decompression
+          const b = 0.5 + 0.5 * Math.sin(t * 1.15);
+          this.applyCrossLeggedSit();
+          this.characterRoot.position.set(0, 0, 0.14);
+          this.rotateChar('Spine1', -2 + b * 3.5, 0, 0);
+          this.rotateChar('Spine2', -2 + b * 3.5, 0, 0);
+          this.rotateChar('LeftShoulder', 0, 0, -5 + b * 7);
+          this.rotateChar('RightShoulder', 0, 0, 5 - b * 7);
+          this.swingChar('LeftArm', [1, 0, 0], [0.42, -0.82, 0.38], 10);
+          this.poseForearm('Left', 56, 20);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.42, -0.82, 0.38], -10);
+          this.poseForearm('Right', 56, 20);
+          this.rotateChar('Head', 4 * (1 - b), 0, 0);
+          this.groundLowestToMat([
+            ['Hips', 0.115],
+            ['LeftFoot', 0.044],
+            ['LeftToeBase', 0.032]
+          ]);
+          cam = [0.52, 0.84, 2.58];
+          target = [0, 0.48, 0.06];
+          matRotY = deg(-22);
+          focusBone = 'Neck1';
+          cue = b > 0.5 ? 'Inhale quietly through nose for 4 seconds' : 'Exhale 6 seconds · Let shoulders melt lower';
+          break;
+        }
+
+        case 'td-supine-knees-breath': {
+          // Tear-Down: Supine Knee-to-Chest & Lumbar Settle
+          const rock = Math.sin(t * 1.45);
+          this.bones.Hips.position.set(0, 0.14, 0.14);
+          this.rotateChar('Hips', -90, 0, rock * 7);
+          this.rotateChar('Head', 8, 0, 0);
+
+          this.rotateChar('LeftUpLeg', -112, 0, 5);
+          this.rotateChar('LeftLeg', 102, 0, 0);
+          this.rotateChar('LeftFoot', 16, 0, 0);
+          this.rotateChar('RightUpLeg', -112, 0, -5);
+          this.rotateChar('RightLeg', 102, 0, 0);
+          this.rotateChar('RightFoot', 16, 0, 0);
+
+          // Hands reach smoothly down-and-up (-Y char = toward thighs, +Z char = up around bent knees!)
+          this.swingChar('LeftArm', [1, 0, 0], [0.16, -0.80, 0.58], 16);
+          this.poseForearm('Left', 32, 0);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.16, -0.80, 0.58], -16);
+          this.poseForearm('Right', 32, 0);
+
+          this.groundLowestToMat([
+            ['Hips', 0.112],
+            ['Spine2', 0.112],
+            ['Head', 0.105]
+          ]);
+          cam = [1.85, 1.05, 1.85];
+          target = [0, 0.24, 0.08];
+          matRotY = 0;
+          focusBone = 'Hips';
+          cue = 'Hug knees gently · Rock softly side to side across lower back';
+          break;
+        }
+
+        case 'td-ankle-diaphragm-reset': {
+          // Tear-Down: Lower-Limb Shake-Out & Parasympathetic Breath Reset
+          const wiper = Math.sin(t * 2.4);
+          this.bones.Hips.position.set(0, 0.13, 0.06);
+          this.rotateChar('Hips', -90, 0, 0);
+          this.rotateChar('Spine1', breath * 0.8, 0, 0);
+          this.rotateChar('LeftUpLeg', -2, wiper * 16, 5);
+          this.rotateChar('RightUpLeg', -2, -wiper * 16, -5);
+          this.rotateChar('LeftFoot', 16, wiper * 12, 0);
+          this.rotateChar('RightFoot', 16, -wiper * 12, 0);
+          this.swingChar('LeftArm', [1, 0, 0], [0.36, -0.92, 0.08], 0);
+          this.poseForearm('Left', 8, 0);
+          this.swingChar('RightArm', [-1, 0, 0], [-0.36, -0.92, 0.08], 0);
+          this.poseForearm('Right', 8, 0);
+
+          this.groundLowestToMat([
+            ['Hips', 0.112],
+            ['Spine2', 0.112],
+            ['Head', 0.105],
+            ['LeftFoot', 0.065]
+          ]);
+          cam = [1.95, 1.08, 1.88];
+          target = [0, 0.20, 0.02];
+          matRotY = 0;
+          focusBone = 'LeftFoot';
+          cue = 'Gently windshield-wiper feet · Breathe calmly into belly';
           break;
         }
 
@@ -1466,6 +2334,40 @@
       this._testWall.visible = false;
       this.yogaMat.visible = true;
       this.currentExerciseId = savedEx;
+      return true;
+    }
+
+    renderExerciseThumbnail(exerciseId, targetCanvas, tSec = 2.4) {
+      if (!this.isReady || !targetCanvas) return false;
+      const savedEx = this.currentExerciseId;
+      const savedPreset = this.cameraPreset;
+      const cw = targetCanvas.width || 480;
+      const ch = targetCanvas.height || 360;
+      this.renderer.setSize(cw, ch, false);
+      this.camera.aspect = cw / ch;
+      this.camera.updateProjectionMatrix();
+
+      this.currentExerciseId = exerciseId;
+      this.cameraPreset = 'studio';
+      this._applyCurrentExercise(tSec);
+
+      // Preserve the exercise's ideal studio viewing angle while guaranteeing 100% full body + full mat unclipped!
+      const dir = this.camera.position.clone().sub(new THREE.Vector3(0, 0.6, 0));
+      if (dir.lengthSq() < 0.05) dir.set(0.6, 0.35, 1.0);
+      this._autoFrameFullBodyAndMat([dir.x, Math.max(0.28, dir.y), dir.z], {
+        centerX: 0,
+        centerY: -0.02,
+        maxSpanX: 1.72,
+        maxSpanY: 1.60
+      });
+
+      this.renderer.render(this.scene, this.camera);
+      const ctx2d = targetCanvas.getContext('2d');
+      ctx2d.clearRect(0, 0, cw, ch);
+      ctx2d.drawImage(this.renderer.domElement, 0, 0, cw, ch);
+
+      this.currentExerciseId = savedEx;
+      this.cameraPreset = savedPreset;
       return true;
     }
 
